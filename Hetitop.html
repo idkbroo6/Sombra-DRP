@@ -79,17 +79,31 @@
       animation: fadeSlideUp 0.22s ease-out forwards;
     }
   </style>
-  <div>
-        <p>Tovább a többi oldalra</p>
-        <nav>
-          <div ><a href="Hetitop.html">Hetitop oldal </a></div>
-          <div ><a href="index.html">Inaktivitás </a></div>
-          <div ><a href="rendelesek.html">Rendelesek  </a></div>
-        </nav>
-      </div>
 </head>
 <body class="min-h-screen antialiased selection:bg-[#00C896]/25 selection:text-[#E5EAE7]">
-
+<!-- Unified Page Navigation Bar -->
+  <div class="w-full border-b border-white/[0.06] bg-[#080a0c]/95 backdrop-blur-md">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+        <i data-lucide="compass" class="w-3.5 h-3.5 text-emerald-400"></i>
+        <span>Tovább a többi oldalra</span>
+      </span>
+      <nav aria-label="Oldalak közötti navigáció" class="flex items-center gap-1.5 flex-wrap">
+        <a href="Hetitop.html" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-zinc-300 hover:text-emerald-300 bg-[#11161b]/80 hover:bg-emerald-500/10 border border-white/[0.07] hover:border-emerald-500/30 transition-all">
+          <i data-lucide="trophy" class="w-3.5 h-3.5 text-emerald-400/80"></i>
+          <span>Hetitop oldal</span>
+        </a>
+        <a href="index.html" aria-current="page" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-zinc-950 bg-emerald-500 border border-emerald-400 shadow-[0_0_16px_rgba(16,185,129,0.28)] transition-all">
+          <i data-lucide="calendar-off" class="w-3.5 h-3.5"></i>
+          <span>Inaktivitás</span>
+        </a>
+        <a href="rendelesek.html" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-zinc-300 hover:text-emerald-300 bg-[#11161b]/80 hover:bg-emerald-500/10 border border-white/[0.07] hover:border-emerald-500/30 transition-all">
+          <i data-lucide="package" class="w-3.5 h-3.5 text-emerald-400/80"></i>
+          <span>Rendelesek</span>
+        </a>
+      </nav>
+    </div>
+  </div>
   <!-- TOAST ÉRTESÍTÉSEK -->
   <div id="toast-container" class="fixed bottom-5 right-5 z-[80] flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
 
