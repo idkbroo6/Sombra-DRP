@@ -1,0 +1,1942 @@
+<!DOCTYPE html>
+<html lang="hu" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>INAKTIVITÁS KEZELŐ</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #07090b;
+      color: #f4f4f5;
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #080a0c;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1f2937;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #10b981;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-[#07090b] text-zinc-100 selection:bg-emerald-500/30 selection:text-emerald-200">
+  <!-- Main Application Root -->
+  <div id="app" class="min-h-screen flex flex-col"></div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <script>
+    // ============================================================================
+    // SUPABASE CONFIGURATION (LIVE CONNECTED)
+    // ============================================================================
+    const SUPABASE_URL = 'https://dppqsuxzrsoykelgxtyt.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRwcHFzdXh6cnNveWtlbGd4dHl0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxMjEwNDEsImV4cCI6MjExMjY5NzA0MX0.LMpp1EdgjLQPYjGiTbM0K0-cA4LV3gzhnfhpj7ZVqEM';
+    const IS_SUPABASE_CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+
+    const SUPABASE_SQL_SCHEMA = `-- ============================================================================
+-- INAKTIVITÁS KEZELŐ - SUPABASE (POSTGRESQL) ADATBÁZIS SÉMA
+-- ============================================================================
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+
+CREATE TABLE IF NOT EXISTS public.app_users (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  username TEXT NOT NULL,
+  username_lower TEXT UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.inactivities (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.app_users(id) ON DELETE CASCADE,
+  username TEXT NOT NULL,
+  start_ms BIGINT NOT NULL,
+  end_ms BIGINT,
+  reason TEXT NOT NULL,
+  created_by_admin BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ
+);
+
+ALTER TABLE public.inactivities ALTER COLUMN end_ms DROP NOT NULL;
+
+CREATE INDEX IF NOT EXISTS idx_inactivities_user_id ON public.inactivities(user_id);
+CREATE INDEX IF NOT EXISTS idx_inactivities_start_ms ON public.inactivities(start_ms DESC);
+
+CREATE TABLE IF NOT EXISTS public.admin_settings (
+  id TEXT PRIMARY KEY DEFAULT 'global',
+  password_hash TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+INSERT INTO public.admin_settings (id, password_hash)
+VALUES (
+  'global',
+  encode(extensions.digest('7539'::bytea, 'sha256'), 'hex')
+)
+ON CONFLICT (id) DO NOTHING;
+
+CREATE OR REPLACE FUNCTION public.verify_admin_password(input_hash TEXT)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  stored_hash TEXT;
+BEGIN
+  SELECT password_hash INTO stored_hash FROM public.admin_settings WHERE id = 'global';
+  RETURN stored_hash IS NOT NULL AND stored_hash = input_hash;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.change_admin_password(current_hash TEXT, new_hash TEXT)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  stored_hash TEXT;
+BEGIN
+  SELECT password_hash INTO stored_hash FROM public.admin_settings WHERE id = 'global';
+  IF stored_hash IS NULL OR stored_hash <> current_hash THEN
+    RETURN FALSE;
+  END IF;
+
+  UPDATE public.admin_settings
+  SET password_hash = new_hash, updated_at = NOW()
+  WHERE id = 'global';
+
+  RETURN TRUE;
+END;
+$$;
+
+ALTER TABLE public.app_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.inactivities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow read app_users" ON public.app_users;
+DROP POLICY IF EXISTS "Allow insert app_users" ON public.app_users;
+DROP POLICY IF EXISTS "Allow delete app_users" ON public.app_users;
+CREATE POLICY "Allow read app_users" ON public.app_users FOR SELECT USING (true);
+CREATE POLICY "Allow insert app_users" ON public.app_users FOR INSERT WITH CHECK (true);
+CREATE POLICY "Allow delete app_users" ON public.app_users FOR DELETE USING (true);
+
+DROP POLICY IF EXISTS "Allow read inactivities" ON public.inactivities;
+DROP POLICY IF EXISTS "Allow insert inactivities" ON public.inactivities;
+DROP POLICY IF EXISTS "Allow update inactivities" ON public.inactivities;
+DROP POLICY IF EXISTS "Allow delete inactivities" ON public.inactivities;
+CREATE POLICY "Allow read inactivities" ON public.inactivities FOR SELECT USING (true);
+CREATE POLICY "Allow insert inactivities" ON public.inactivities FOR INSERT WITH CHECK (true);
+CREATE POLICY "Allow update inactivities" ON public.inactivities FOR UPDATE USING (true);
+CREATE POLICY "Allow delete inactivities" ON public.inactivities FOR DELETE USING (true);
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, DELETE ON public.app_users TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.inactivities TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.verify_admin_password(TEXT) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.change_admin_password(TEXT, TEXT) TO anon, authenticated;
+
+-- Valós idejű (Realtime) replikáció engedélyezése
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'inactivities'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.inactivities;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = 'app_users'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.app_users;
+  END IF;
+END $$;`;
+
+    // ============================================================================
+    // STORAGE & CRYPTOGRAPHY HELPERS
+    // ============================================================================
+    const STORAGE_KEYS = {
+      USERS: 'inakt_html_users_v1',
+      INACTIVITIES: 'inakt_html_inactivities_v1',
+      ADMIN: 'inakt_html_admin_v1',
+      SESSION_USER: 'inakt_html_session_user_v1',
+      SESSION_ADMIN: 'inakt_html_session_admin_v1'
+    };
+
+    function readLocal(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    function writeLocal(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {
+        console.error('LocalStorage write error:', e);
+      }
+    }
+
+    async function sha256Hex(text) {
+      const encoder = new TextEncoder();
+      const data = encoder.encode(text);
+      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function generateUuid() {
+      if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+        return crypto.randomUUID();
+      }
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0;
+        const v = c === 'x' ? r : (r & 0x3) | 0x8;
+        return v.toString(16);
+      });
+    }
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // ============================================================================
+    // HUNGARIAN DATE/TIME UTILITIES (EUROPE/BUDAPEST)
+    // ============================================================================
+    function parseHungarianDateToEpoch(inputStr, isEnd = false) {
+      if (!inputStr || typeof inputStr !== 'string') return NaN;
+      const cleaned = inputStr.trim().replace(/\s+/g, ' ');
+      const match = cleaned.match(/^(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})\.?(?:\s+(\d{1,2}):(\d{2}))?$/);
+      if (!match) return NaN;
+
+      const y = Number(match[1]);
+      const m = Number(match[2]);
+      const d = Number(match[3]);
+      const hasTime = match[4] !== undefined && match[5] !== undefined;
+      const hh = hasTime ? Number(match[4]) : isEnd ? 23 : 0;
+      const mm = hasTime ? Number(match[5]) : isEnd ? 59 : 0;
+      const ss = hasTime ? 0 : isEnd ? 59 : 0;
+
+      if (m < 1 || m > 12 || d < 1 || d > 31 || hh > 23 || mm > 59) return NaN;
+
+      const testDate = new Date(Date.UTC(y, m - 1, d));
+      if (
+        testDate.getUTCFullYear() !== y ||
+        testDate.getUTCMonth() !== m - 1 ||
+        testDate.getUTCDate() !== d
+      ) {
+        return NaN;
+      }
+
+      const utcGuess = Date.UTC(y, m - 1, d, hh, mm, ss, isEnd && !hasTime ? 999 : 0);
+      const formatter = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Budapest',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false
+      });
+
+      const parts = formatter.formatToParts(new Date(utcGuess));
+      const map = {};
+      parts.forEach((p) => { map[p.type] = p.value; });
+
+      const budapestAsUtc = Date.UTC(
+        Number(map.year),
+        Number(map.month) - 1,
+        Number(map.day),
+        Number(map.hour === '24' ? '0' : map.hour),
+        Number(map.minute),
+        Number(map.second),
+        isEnd && !hasTime ? 999 : 0
+      );
+
+      const offsetMs = budapestAsUtc - utcGuess;
+      return utcGuess - offsetMs;
+    }
+
+    function epochToBudapestDateInput(epochMs) {
+      if (!epochMs) return '';
+      const formatter = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Europe/Budapest',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      });
+      const parts = formatter.formatToParts(new Date(epochMs));
+      const map = {};
+      parts.forEach((p) => { map[p.type] = p.value; });
+      return `${map.year}.${map.month}.${map.day}`;
+    }
+
+    function formatBudapestDateTime(epochMs) {
+      if (!epochMs) return 'Határozatlan';
+      return epochToBudapestDateInput(epochMs);
+    }
+
+    function getBudapestNowFormatted(nowMs = Date.now()) {
+      try {
+        return new Intl.DateTimeFormat('hu-HU', {
+          timeZone: 'Europe/Budapest',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false
+        }).format(new Date(nowMs));
+      } catch {
+        return new Date(nowMs).toLocaleString('hu-HU');
+      }
+    }
+
+    function getInactivityStatus(startMs, endMs, nowMs = Date.now()) {
+      if (nowMs < startMs) return 'upcoming';
+      if (endMs && nowMs > endMs) return 'expired';
+      return 'active';
+    }
+
+    function formatDurationHu(startMs, endMs) {
+      if (!endMs) return 'Határozatlan ideig';
+      const diff = Math.max(0, endMs - startMs);
+      const totalMinutes = Math.round((diff + 1000) / 60000);
+      const days = Math.floor(totalMinutes / (60 * 24));
+      const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+      const mins = totalMinutes % 60;
+
+      const parts = [];
+      if (days > 0) parts.push(`${days} nap`);
+      if (hours > 0) parts.push(`${hours} óra`);
+      if (mins > 0 && days === 0) parts.push(`${mins} perc`);
+      return parts.length > 0 ? parts.join(' ') : '1 nap';
+    }
+
+    // ============================================================================
+    // SUPABASE REST ADAPTER
+    // ============================================================================
+    async function supabaseFetch(path, options = {}) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+        ...options,
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+          'Content-Type': 'application/json',
+          Prefer: options.prefer || 'return=representation',
+          ...(options.headers || {})
+        }
+      });
+      if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(errText || `Supabase HTTP ${res.status}`);
+      }
+      const text = await res.text();
+      return text ? JSON.parse(text) : null;
+    }
+
+    const dbService = {
+      async listUsers() {
+        const rows = await supabaseFetch('app_users?select=id,username,username_lower,created_at&order=username.asc');
+        return rows || [];
+      },
+
+      async deleteUser(userId) {
+        await supabaseFetch(`app_users?id=eq.${encodeURIComponent(userId)}`, {
+          method: 'DELETE',
+          prefer: 'return=minimal'
+        });
+        return true;
+      },
+
+      async registerUser(username, password) {
+        const trimmed = username.trim();
+        const lower = trimmed.toLowerCase();
+        const passwordHash = await sha256Hex(password);
+
+        const existing = await supabaseFetch(
+          `app_users?username_lower=eq.${encodeURIComponent(lower)}&select=id`
+        );
+        if (existing && existing.length > 0) {
+          throw new Error('Ez a felhasználónév már foglalt!');
+        }
+        const inserted = await supabaseFetch('app_users', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: trimmed,
+            username_lower: lower,
+            password_hash: passwordHash
+          })
+        });
+        const user = inserted[0];
+        return { id: user.id, username: user.username };
+      },
+
+      async loginUser(username, password) {
+        const lower = username.trim().toLowerCase();
+        const passwordHash = await sha256Hex(password);
+
+        const rows = await supabaseFetch(
+          `app_users?username_lower=eq.${encodeURIComponent(lower)}&select=id,username,password_hash`
+        );
+        if (!rows || rows.length === 0) {
+          throw new Error('Nem található ilyen felhasználónév!');
+        }
+        if (rows[0].password_hash !== passwordHash) {
+          throw new Error('Hibás jelszó!');
+        }
+        return { id: rows[0].id, username: rows[0].username };
+      },
+
+      async listInactivities() {
+        const rows = await supabaseFetch('inactivities?select=*&order=start_ms.desc');
+        return (rows || []).map((r) => ({
+          id: r.id,
+          userId: r.user_id,
+          username: r.username,
+          startMs: Number(r.start_ms),
+          endMs: r.end_ms === null || r.end_ms === undefined || Number(r.end_ms) === 0 ? null : Number(r.end_ms),
+          reason: r.reason,
+          createdByAdmin: Boolean(r.created_by_admin),
+          createdAt: r.created_at
+        }));
+      },
+
+      async createInactivity({ userId, username, startMs, endMs, reason, createdByAdmin = false }) {
+        const inserted = await supabaseFetch('inactivities', {
+          method: 'POST',
+          body: JSON.stringify({
+            user_id: userId,
+            username,
+            start_ms: startMs,
+            end_ms: endMs ?? null,
+            reason,
+            created_by_admin: createdByAdmin
+          })
+        });
+        return inserted[0];
+      },
+
+      async updateInactivity({ id, userId, startMs, endMs, reason }) {
+        const updated = await supabaseFetch(
+          `inactivities?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(userId)}`,
+          {
+            method: 'PATCH',
+            body: JSON.stringify({
+              start_ms: startMs,
+              end_ms: endMs ?? null,
+              reason,
+              updated_at: new Date().toISOString()
+            })
+          }
+        );
+        if (!updated || updated.length === 0) {
+          throw new Error('Nem sikerült a módosítás vagy nincs jogosultságod hozzá.');
+        }
+        return updated[0];
+      },
+
+      async deleteInactivity({ id, userId, isAdmin = false }) {
+        const filter = isAdmin
+          ? `inactivities?id=eq.${encodeURIComponent(id)}`
+          : `inactivities?id=eq.${encodeURIComponent(id)}&user_id=eq.${encodeURIComponent(userId)}`;
+        await supabaseFetch(filter, { method: 'DELETE', prefer: 'return=minimal' });
+        return true;
+      },
+
+      async verifyAdminPassword(password) {
+        const inputHash = await sha256Hex(password);
+        const isValid = await supabaseFetch('rpc/verify_admin_password', {
+          method: 'POST',
+          body: JSON.stringify({ input_hash: inputHash })
+        });
+        return Boolean(isValid);
+      },
+
+      async changeAdminPassword(currentPassword, newPassword) {
+        const currentHash = await sha256Hex(currentPassword);
+        const newHash = await sha256Hex(newPassword);
+        const ok = await supabaseFetch('rpc/change_admin_password', {
+          method: 'POST',
+          body: JSON.stringify({ current_hash: currentHash, new_hash: newHash })
+        });
+        if (!ok) {
+          throw new Error('A jelenlegi admin jelszó helytelen!');
+        }
+        return true;
+      }
+    };
+
+    // ============================================================================
+    // APPLICATION STATE
+    // ============================================================================
+    const state = {
+      currentUser: readLocal(STORAGE_KEYS.SESSION_USER, null),
+      isAdminAuthenticated: Boolean(readLocal(STORAGE_KEYS.SESSION_ADMIN, false)),
+      activeView: 'dashboard', // 'dashboard' | 'admin-login' | 'admin-panel'
+      authTab: 'login', // 'login' | 'register'
+      usersList: [],
+      inactivities: [],
+      loading: true,
+      // Modals
+      showCreateModal: false,
+      editingItem: null,
+      formIndefinite: false,
+      adminFormIndefinite: false,
+      deleteTarget: null, // { item, isAdmin }
+      deleteUserTarget: null, // user object
+      showSqlModal: false,
+      // Admin filters
+      adminSearch: '',
+      adminStatusFilter: 'all'
+    };
+
+    // ============================================================================
+    // TOAST NOTIFICATIONS
+    // ============================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const el = document.createElement('div');
+      const styleClass =
+        type === 'success'
+          ? 'bg-[#0e1915]/95 border-emerald-500/40 text-emerald-200'
+          : type === 'error'
+          ? 'bg-[#1c1013]/95 border-rose-500/40 text-rose-200'
+          : 'bg-[#11161b]/95 border-white/15 text-zinc-200';
+
+      const iconName = type === 'success' ? 'check-circle-2' : 'alert-triangle';
+      const iconColor = type === 'success' ? 'text-emerald-400' : 'text-rose-400';
+
+      el.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl border text-xs sm:text-sm font-medium shadow-2xl backdrop-blur-md transition-all ${styleClass}`;
+      el.innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4 ${iconColor} shrink-0"></i><span>${escapeHtml(message)}</span>`;
+
+      container.appendChild(el);
+      if (window.lucide) lucide.createIcons();
+
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(6px)';
+        setTimeout(() => el.remove(), 250);
+      }, 4000);
+    }
+
+    // ============================================================================
+    // VALIDATION & DATA REFRESH
+    // ============================================================================
+    function validateInactivityInputs(startStr, endStr, reasonStr, isIndefinite) {
+      if (!startStr || (!isIndefinite && !endStr) || !reasonStr.trim()) {
+        showToast('Minden kötelező mezőt ki kell tölteni!', 'error');
+        return null;
+      }
+
+      const startMs = parseHungarianDateToEpoch(startStr, false);
+      if (Number.isNaN(startMs)) {
+        showToast('Érvénytelen kezdő dátum! Használd az ÉÉÉÉ.HH.NN formátumot (pl. 2026.12.12).', 'error');
+        return null;
+      }
+
+      if (isIndefinite) {
+        return { startMs, endMs: null, reason: reasonStr.trim() };
+      }
+
+      const endMs = parseHungarianDateToEpoch(endStr, true);
+      if (Number.isNaN(endMs)) {
+        showToast('Érvénytelen befejező dátum! Használd az ÉÉÉÉ.HH.NN formátumot (pl. 2026.12.17).', 'error');
+        return null;
+      }
+
+      if (endMs < startMs) {
+        showToast('A befejező dátum nem lehet korábbi, mint a kezdő dátum!', 'error');
+        return null;
+      }
+
+      return { startMs, endMs, reason: reasonStr.trim() };
+    }
+
+    function isUserActivelyTyping() {
+      const active = document.activeElement;
+      if (!active) return false;
+      const tag = active.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    }
+
+    async function refreshData({ silent = false } = {}) {
+      try {
+        const [users, list] = await Promise.all([
+          dbService.listUsers(),
+          dbService.listInactivities()
+        ]);
+
+        // Ha a jelenlegi felhasználót közben törölte az admin, azonnal léptessük ki
+        if (state.currentUser && users.length > 0 && !users.some((u) => u.id === state.currentUser.id)) {
+          state.currentUser = null;
+          state.isAdminAuthenticated = false;
+          state.activeView = 'dashboard';
+          writeLocal(STORAGE_KEYS.SESSION_USER, null);
+          writeLocal(STORAGE_KEYS.SESSION_ADMIN, false);
+          showToast('A fiókod törlésre került.', 'info');
+          state.usersList = users;
+          state.inactivities = list;
+          state.loading = false;
+          render();
+          return;
+        }
+
+        const prevSignature = JSON.stringify({ u: state.usersList, i: state.inactivities });
+        const nextSignature = JSON.stringify({ u: users, i: list });
+
+        state.usersList = users;
+        state.inactivities = list;
+        state.loading = false;
+
+        // Ne rendereljük újra a DOM-ot, ha nincs változás, vagy ha éppen gépel a felhasználó
+        if (!silent || prevSignature !== nextSignature) {
+          if (!silent || (!state.showCreateModal && !state.editingItem && !isUserActivelyTyping())) {
+            render();
+          }
+        }
+      } catch (err) {
+        console.error('Supabase fetch error:', err);
+        if (!silent) {
+          showToast('Hiba az adatbázis elérésekor. Ellenőrizd a Supabase táblákat!', 'error');
+        }
+        state.loading = false;
+        if (!silent) render();
+      }
+    }
+
+    function setupRealtimeSync() {
+      // Automatikus valós idejű HTTP/REST háttérszinkron 1.5 másodpercenként (WebSocket SecurityError nélkül)
+      setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          refreshData({ silent: true });
+        }
+      }, 1500);
+
+      window.addEventListener('focus', () => refreshData({ silent: true }));
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          refreshData({ silent: true });
+        }
+      });
+    }
+
+    // ============================================================================
+    // UI BADGE & MODAL TEMPLATES
+    // ============================================================================
+    function renderStatusBadge(status) {
+      if (status === 'active') {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shadow-[0_0_12px_rgba(16,185,129,0.18)]">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>Aktív
+        </span>`;
+      }
+      if (status === 'upcoming') {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-teal-500/15 text-teal-300 border border-teal-500/30">
+          <span class="w-1.5 h-1.5 rounded-full bg-teal-400"></span>Jövőbeli
+        </span>`;
+      }
+      return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-zinc-800/90 text-zinc-400 border border-zinc-700/70">
+        <span class="w-1.5 h-1.5 rounded-full bg-zinc-500"></span>Lejárt
+      </span>`;
+    }
+
+    function renderSqlModal() {
+      if (!state.showSqlModal) return '';
+      return `
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div class="w-full max-w-3xl bg-[#11161b] border border-emerald-500/30 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="px-6 py-4 border-b border-white/[0.08] bg-[#0e1318] flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <i data-lucide="database" class="w-5 h-5 text-emerald-400"></i>
+                <div>
+                  <h3 class="text-base font-extrabold text-white">Supabase (PostgreSQL) SQL Séma</h3>
+                  <p class="text-xs text-emerald-400 font-semibold">Élő Supabase kapcsolat aktív (${escapeHtml(SUPABASE_URL)})</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <button type="button" id="btn-copy-sql" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition-all cursor-pointer">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                  <span>SQL másolása</span>
+                </button>
+                <button type="button" id="btn-close-sql" class="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer">
+                  <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+              </div>
+            </div>
+            <div class="p-6 overflow-y-auto flex-1 bg-[#080a0c]">
+              <pre class="text-xs font-mono text-zinc-300 whitespace-pre-wrap leading-relaxed select-all">${escapeHtml(SUPABASE_SQL_SCHEMA)}</pre>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ============================================================================
+    // AUTH VIEW (DEFAULT: BEJELENTKEZÉS)
+    // ============================================================================
+    function renderAuthScreen() {
+      const isLogin = state.authTab === 'login';
+      return `
+        <div class="min-h-screen bg-[#07090b] text-zinc-100 flex flex-col justify-between relative overflow-hidden">
+          <div class="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 w-[620px] h-[320px] bg-emerald-500/10 blur-[130px] rounded-full"></div>
+
+          <header class="relative z-10 border-b border-white/[0.06] bg-[#0b0e12]/90 backdrop-blur-md">
+            <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shadow-[0_0_20px_rgba(16,185,129,0.2)]">
+                  <i data-lucide="shield" class="w-5 h-5 text-emerald-400"></i>
+                </div>
+                <span class="font-extrabold tracking-wider text-sm sm:text-base text-white">
+                  INAKTIVITÁS <span class="text-emerald-400">KEZELŐ</span>
+                </span>
+              </div>
+
+              <div class="flex items-center gap-3">
+                <button type="button" id="btn-open-sql" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#11161b] hover:bg-white/[0.06] text-emerald-400 border border-emerald-500/25 transition-all cursor-pointer">
+                  <i data-lucide="database" class="w-3.5 h-3.5"></i>
+                  <span class="hidden sm:inline">Supabase: Csatlakozva</span>
+                  <span class="sm:hidden">SQL</span>
+                </button>
+                <div class="hidden md:flex items-center gap-2 text-xs text-zinc-400 font-mono">
+                  <i data-lucide="clock" class="w-3.5 h-3.5 text-emerald-400"></i>
+                  <span class="live-clock">${getBudapestNowFormatted()}</span>
+                </div>
+              </div>
+            </div>
+          </header>
+
+          <main class="relative z-10 flex-1 flex items-center justify-center px-4 py-10">
+            <div class="w-full max-w-md bg-[#11161b] border border-white/[0.08] rounded-2xl p-6 sm:p-8 shadow-2xl">
+              <div class="flex flex-col items-center text-center mb-6">
+                <div class="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center mb-4 shadow-[0_0_24px_rgba(16,185,129,0.2)]">
+                  <i data-lucide="user" class="w-6 h-6 text-emerald-400"></i>
+                </div>
+                <h1 class="text-2xl font-extrabold text-white tracking-tight">
+                  ${isLogin ? 'Bejelentkezés' : 'Fiók létrehozása'}
+                </h1>
+                <p class="text-xs sm:text-sm text-zinc-400 mt-1.5 max-w-xs">
+                  ${isLogin
+                    ? 'Lépj be a fiókodba az inaktivitásaid megtekintéséhez és kezeléséhez.'
+                    : 'Regisztrálj egyedi felhasználónévvel az inaktivitások rögzítéséhez.'}
+                </p>
+              </div>
+
+              <!-- Tab Switcher: Bejelentkezés bal oldalon, Regisztráció jobb oldalon -->
+              <div class="grid grid-cols-2 gap-1.5 p-1 bg-[#080a0c] rounded-xl border border-white/[0.06] mb-6">
+                <button type="button" id="tab-login" class="py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${
+                  isLogin
+                    ? 'bg-emerald-500 text-zinc-950 shadow-[0_0_15px_rgba(16,185,129,0.35)]'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }">
+                  Bejelentkezés
+                </button>
+                <button type="button" id="tab-register" class="py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all cursor-pointer ${
+                  !isLogin
+                    ? 'bg-emerald-500 text-zinc-950 shadow-[0_0_15px_rgba(16,185,129,0.35)]'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }">
+                  Regisztráció
+                </button>
+              </div>
+
+              <form id="auth-form" class="space-y-4">
+                <div>
+                  <label class="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                    Felhasználónév
+                  </label>
+                  <div class="relative">
+                    <i data-lucide="user" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                    <input
+                      type="text"
+                      id="auth-username"
+                      placeholder="Pl. Kovacs_Bence"
+                      autocomplete="username"
+                      required
+                      class="w-full bg-[#080a0c] border border-white/[0.08] focus:border-emerald-500/60 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-zinc-600 outline-none transition-colors"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
+                    Jelszó <span class="text-zinc-500 font-normal lowercase">(min. 3 karakter)</span>
+                  </label>
+                  <div class="relative">
+                    <i data-lucide="lock" class="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                    <input
+                      type="password"
+                      id="auth-password"
+                      placeholder="••••••••"
+                      autocomplete="${isLogin ? 'current-password' : 'new-password'}"
+                      required
+                      minlength="3"
+                      class="w-full bg-[#080a0c] border border-white/[0.08] focus:border-emerald-500/60 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-zinc-600 outline-none transition-colors"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  id="auth-submit-btn"
+                  class="w-full mt-2 py-3 rounded-xl font-extrabold text-xs sm:text-sm tracking-wider uppercase bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-zinc-950 shadow-[0_0_25px_rgba(16,185,129,0.3)] transition-all cursor-pointer"
+                >
+                  ${isLogin ? 'BEJELENTKEZÉS' : 'REGISZTRÁCIÓ ÉS BELÉPÉS'}
+                </button>
+              </form>
+
+              <div class="mt-6 pt-4 border-t border-white/[0.06] flex items-center justify-between text-xs text-zinc-400">
+                <span>Regisztrált felhasználók: <strong class="text-white">${state.usersList.length}</strong></span>
+                <span class="inline-flex items-center gap-1 text-emerald-400 font-medium">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                  Titkosított tárolás
+                </span>
+              </div>
+            </div>
+          </main>
+
+          <footer class="relative z-10 border-t border-white/[0.06] py-4 px-4 text-center text-xs text-zinc-500">
+            Inaktivitás Kezelő Rendszer • Magyar időzóna (Europe/Budapest) • Supabase PostgreSQL
+          </footer>
+          ${renderSqlModal()}
+        </div>
+      `;
+    }
+
+    // ============================================================================
+    // MAIN AUTHENTICATED VIEW (DASHBOARD / ADMIN LOGIN / ADMIN PANEL)
+    // ============================================================================
+    function renderMainApp() {
+      const nowMs = Date.now();
+      const totalCount = state.inactivities.length;
+      const activeCount = state.inactivities.filter(
+        (i) => getInactivityStatus(i.startMs, i.endMs, nowMs) === 'active'
+      ).length;
+      const myInactivities = state.inactivities
+        .filter((i) => i.userId === state.currentUser.id)
+        .sort((a, b) => b.startMs - a.startMs);
+
+      const filteredAdminList = state.inactivities
+        .filter((item) => {
+          const st = getInactivityStatus(item.startMs, item.endMs, nowMs);
+          if (state.adminStatusFilter !== 'all' && st !== state.adminStatusFilter) return false;
+          if (state.adminSearch.trim()) {
+            const q = state.adminSearch.trim().toLowerCase();
+            return (
+              (item.username || '').toLowerCase().includes(q) ||
+              (item.reason || '').toLowerCase().includes(q)
+            );
+          }
+          return true;
+        })
+        .sort((a, b) => b.startMs - a.startMs);
+
+      let bodyHtml = '';
+
+      if (state.activeView === 'admin-login' && !state.isAdminAuthenticated) {
+        bodyHtml = `
+          <div class="max-w-md mx-auto py-8">
+            <button type="button" id="btn-back-dashboard" class="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-400 hover:text-emerald-400 mb-4 transition-colors cursor-pointer">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+              <span>Vissza a főoldalra</span>
+            </button>
+
+            <div class="bg-[#11161b] border border-emerald-500/30 rounded-2xl p-6 sm:p-8 shadow-2xl">
+              <div class="flex flex-col items-center text-center mb-6">
+                <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center mb-3 shadow-[0_0_24px_rgba(16,185,129,0.2)]">
+                  <i data-lucide="key-round" class="w-6 h-6 text-emerald-400"></i>
+                </div>
+                <h1 class="text-xl font-extrabold text-white uppercase tracking-wide">Admin Belépés</h1>
+                <p class="text-xs text-zinc-400 mt-1">Add meg az adminisztrátori jelszót a rendszerfelület eléréséhez.</p>
+              </div>
+
+              <form id="admin-login-form" class="space-y-4">
+                <div>
+                  <label class="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-1.5">Admin jelszó</label>
+                  <input type="password" id="admin-pw-input" placeholder="••••" autofocus required
+                    class="w-full bg-[#080a0c] border border-white/[0.1] focus:border-emerald-500/60 rounded-xl px-4 py-2.5 text-sm text-white placeholder-zinc-600 outline-none" />
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl font-extrabold text-xs tracking-wider uppercase bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-zinc-950 shadow-[0_0_20px_rgba(16,185,129,0.3)] transition-all cursor-pointer">
+                  BELÉPÉS AZ ADMIN PANELRE
+                </button>
+              </form>
+            </div>
+          </div>
+        `;
+      } else if (state.activeView === 'admin-panel' && state.isAdminAuthenticated) {
+        const sortedUsers = [...state.usersList].sort((a, b) =>
+          (a.username || '').localeCompare(b.username || '', 'hu')
+        );
+
+        bodyHtml = `
+          <div class="space-y-6">
+            <!-- Admin Header Banner -->
+            <div class="bg-[#11161b] border border-emerald-500/30 rounded-2xl p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4 shadow-xl">
+              <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center">
+                  <i data-lucide="shield" class="w-6 h-6 text-emerald-400"></i>
+                </div>
+                <div>
+                  <h1 class="text-lg sm:text-xl font-extrabold text-white tracking-wide uppercase">Adminisztrátori Panel</h1>
+                  <p class="text-xs text-zinc-400">Összes inaktivitás kezelése, rögzítés tagok részére és admin jelszó módosítása</p>
+                </div>
+              </div>
+              <button type="button" id="btn-back-dashboard" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-[#080a0c] hover:bg-white/[0.06] text-zinc-200 border border-white/[0.1] transition-all cursor-pointer">
+                <i data-lucide="arrow-left" class="w-4 h-4 text-emerald-400"></i>
+                <span>Vissza a főoldalra</span>
+              </button>
+            </div>
+
+            <!-- ALL INACTIVITIES TABLE -->
+            <section class="bg-[#11161b] border border-white/[0.07] rounded-2xl shadow-xl overflow-hidden">
+              <div class="px-5 sm:px-6 py-4 border-b border-white/[0.07] bg-[#0e1318] flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                  <i data-lucide="users" class="w-4 h-4 text-emerald-400"></i>
+                  <h2 class="text-sm sm:text-base font-extrabold uppercase tracking-wider text-white">
+                    ÖSSZES INAKTIVITÁS (${filteredAdminList.length})
+                  </h2>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <div class="relative">
+                    <i data-lucide="search" class="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" id="admin-search-input" value="${escapeHtml(state.adminSearch)}" placeholder="Keresés név vagy indok alapján..."
+                      class="bg-[#080a0c] border border-white/[0.09] focus:border-emerald-500/50 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-zinc-500 outline-none w-48 sm:w-56" />
+                  </div>
+                  <select id="admin-status-select" class="bg-[#080a0c] border border-white/[0.09] focus:border-emerald-500/50 rounded-xl px-3 py-1.5 text-xs text-zinc-200 outline-none [color-scheme:dark]">
+                    <option value="all" ${state.adminStatusFilter === 'all' ? 'selected' : ''}>Összes állapot</option>
+                    <option value="active" ${state.adminStatusFilter === 'active' ? 'selected' : ''}>Aktív</option>
+                    <option value="upcoming" ${state.adminStatusFilter === 'upcoming' ? 'selected' : ''}>Jövőbeli</option>
+                    <option value="expired" ${state.adminStatusFilter === 'expired' ? 'selected' : ''}>Lejárt</option>
+                  </select>
+                </div>
+              </div>
+
+              ${
+                filteredAdminList.length === 0
+                  ? `<div class="p-8 text-center text-sm text-zinc-400">Nincs a szűrésnek megfelelő inaktivitás az adatbázisban.</div>`
+                  : `<div class="overflow-x-auto">
+                      <table class="w-full text-left border-collapse">
+                        <thead>
+                          <tr class="border-b border-white/[0.07] bg-[#0b0f13] text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                            <th class="py-3 px-4 sm:px-6">Felhasználó</th>
+                            <th class="py-3 px-4">Kezdete</th>
+                            <th class="py-3 px-4">Vége</th>
+                            <th class="py-3 px-4">Indok</th>
+                            <th class="py-3 px-4">Állapot</th>
+                            <th class="py-3 px-4 sm:px-6 text-right">Művelet</th>
+                          </tr>
+                        </thead>
+                        <tbody class="divide-y divide-white/[0.05] text-xs sm:text-sm">
+                          ${filteredAdminList
+                            .map((item) => {
+                              const st = getInactivityStatus(item.startMs, item.endMs, nowMs);
+                              return `
+                                <tr class="hover:bg-white/[0.02] transition-colors">
+                                  <td class="py-3.5 px-4 sm:px-6 font-bold text-white whitespace-nowrap">
+                                    <div class="flex items-center gap-2">
+                                      <span>${escapeHtml(item.username)}</span>
+                                      ${
+                                        item.createdByAdmin
+                                          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">Admin</span>`
+                                          : ''
+                                      }
+                                    </div>
+                                  </td>
+                                  <td class="py-3.5 px-4 font-mono text-zinc-300 whitespace-nowrap">${formatBudapestDateTime(item.startMs)}</td>
+                                  <td class="py-3.5 px-4 font-mono text-zinc-300 whitespace-nowrap">${formatBudapestDateTime(item.endMs)}</td>
+                                  <td class="py-3.5 px-4 text-zinc-300 max-w-xs break-words">${escapeHtml(item.reason)}</td>
+                                  <td class="py-3.5 px-4 whitespace-nowrap">${renderStatusBadge(st)}</td>
+                                  <td class="py-3.5 px-4 sm:px-6 text-right whitespace-nowrap">
+                                    <button type="button" data-admin-delete-id="${escapeHtml(item.id)}"
+                                      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition-all cursor-pointer">
+                                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                      <span>TÖRLÉS</span>
+                                    </button>
+                                  </td>
+                                </tr>
+                              `;
+                            })
+                            .join('')}
+                        </tbody>
+                      </table>
+                    </div>`
+              }
+            </section>
+
+            <!-- ADMIN CREATE INACTIVITY FOR REGISTERED USER -->
+            <section class="bg-[#11161b] border border-emerald-500/30 rounded-2xl shadow-xl overflow-hidden">
+              <div class="px-5 sm:px-6 py-4 border-b border-white/[0.07] bg-[#0e1318] flex items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5">
+                  <i data-lucide="plus" class="w-4 h-4 text-emerald-400"></i>
+                  <h2 class="text-sm sm:text-base font-extrabold uppercase tracking-wider text-white">
+                    INAKTIVITÁS RÖGZÍTÉSE FELHASZNÁLÓNAK
+                  </h2>
+                </div>
+                <span class="text-xs text-zinc-500 hidden sm:inline">Dátum formátum: <span class="font-mono text-emerald-400">ÉÉÉÉ.HH.NN</span></span>
+              </div>
+
+              <form id="admin-create-form" class="p-5 sm:p-6 space-y-4">
+                ${
+                  sortedUsers.length === 0
+                    ? `<div class="text-sm text-zinc-400 bg-[#080a0c] border border-white/[0.06] rounded-xl p-4">Jelenleg még nincs regisztrált felhasználó az adatbázisban.</div>`
+                    : `
+                      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                          <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+                            Regisztrált felhasználó <span class="text-rose-400">*</span>
+                          </label>
+                          <select id="admin-target-user" required class="w-full bg-[#080a0c] border border-white/[0.1] focus:border-emerald-500/60 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none [color-scheme:dark]">
+                            <option value="">-- Válassz felhasználót --</option>
+                            ${sortedUsers
+                              .map((u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.username)}</option>`)
+                              .join('')}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+                            Mettől <span class="text-rose-400">*</span>
+                          </label>
+                          <input type="text" id="admin-form-start" placeholder="Pl. 2026.12.12" required
+                            class="w-full bg-[#080a0c] border border-white/[0.1] focus:border-emerald-500/60 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono placeholder-zinc-600 outline-none" />
+                        </div>
+
+                        <div>
+                          <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                              Meddig ${!state.adminFormIndefinite ? '<span class="text-rose-400">*</span>' : ''}
+                            </label>
+                            <button type="button" id="btn-admin-indefinite"
+                              class="px-2 py-0.5 rounded-md text-[11px] font-bold border transition-all cursor-pointer ${
+                                state.adminFormIndefinite
+                                  ? 'bg-emerald-500 text-zinc-950 border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.3)]'
+                                  : 'bg-[#080a0c] hover:bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                              }">
+                              Nem tudom meddig
+                            </button>
+                          </div>
+                          <input type="text" id="admin-form-end"
+                            value="${state.adminFormIndefinite ? 'Határozatlan ideig' : ''}"
+                            placeholder="Pl. 2026.12.17"
+                            ${state.adminFormIndefinite ? 'disabled' : 'required'}
+                            class="w-full border rounded-xl px-3.5 py-2.5 text-sm font-mono outline-none transition-colors ${
+                              state.adminFormIndefinite
+                                ? 'bg-[#080a0c]/50 border-emerald-500/25 text-emerald-300/80 cursor-not-allowed'
+                                : 'bg-[#080a0c] border-white/[0.1] focus:border-emerald-500/60 text-white placeholder-zinc-600'
+                            }" />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+                          Indok <span class="text-rose-400">*</span>
+                        </label>
+                        <input type="text" id="admin-form-reason" placeholder="Írd le az inaktivitás okát..." required
+                          class="w-full bg-[#080a0c] border border-white/[0.1] focus:border-emerald-500/60 rounded-xl px-4 py-2.5 text-sm text-white placeholder-zinc-600 outline-none" />
+                      </div>
+
+                      <div class="pt-1 flex items-center justify-between flex-wrap gap-3">
+                        <span class="text-xs text-zinc-500">Tipp: Egyszerűen írd be a dátumot <span class="font-mono text-zinc-300">2026.12.12</span> formátumban.</span>
+                        <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold tracking-wider bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-zinc-950 shadow-[0_0_20px_rgba(16,185,129,0.25)] transition-all cursor-pointer">
+                          <i data-lucide="plus" class="w-4 h-4"></i>
+                          <span>INAKTIVITÁS RÖGZÍTÉSE</span>
+                        </button>
+                      </div>
+                    `
+                }
+              </form>
+            </section>
+
+            <!-- REGISTERED USERS MANAGEMENT SECTION -->
+            <section class="bg-[#11161b] border border-white/[0.07] rounded-2xl shadow-xl overflow-hidden">
+              <div class="px-5 sm:px-6 py-4 border-b border-white/[0.07] bg-[#0e1318] flex items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5">
+                  <i data-lucide="user-check" class="w-4 h-4 text-emerald-400"></i>
+                  <h2 class="text-sm sm:text-base font-extrabold uppercase tracking-wider text-white">
+                    REGISZTRÁLT FELHASZNÁLÓK (${sortedUsers.length})
+                  </h2>
+                </div>
+                <span class="text-xs text-zinc-500 hidden sm:inline">Fiók törlésekor a kapcsolódó inaktivitások is törlődnek</span>
+              </div>
+
+              ${
+                sortedUsers.length === 0
+                  ? `<div class="p-8 text-center text-sm text-zinc-400">Még nincs regisztrált felhasználó.</div>`
+                  : `<div class="overflow-x-auto">
+                      <table class="w-full text-left border-collapse">
+                        <thead>
+                          <tr class="border-b border-white/[0.07] bg-[#0b0f13] text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                            <th class="py-3 px-4 sm:px-6">Felhasználónév</th>
+                            <th class="py-3 px-4">Regisztráció ideje</th>
+                            <th class="py-3 px-4">Inaktivitások</th>
+                            <th class="py-3 px-4 sm:px-6 text-right">Művelet</th>
+                          </tr>
+                        </thead>
+                        <tbody class="divide-y divide-white/[0.05] text-xs sm:text-sm">
+                          ${sortedUsers
+                            .map((u) => {
+                              const userInactCount = state.inactivities.filter((i) => i.userId === u.id).length;
+                              const isSelf = state.currentUser && state.currentUser.id === u.id;
+                              return `
+                                <tr class="hover:bg-white/[0.02] transition-colors">
+                                  <td class="py-3.5 px-4 sm:px-6 font-bold text-white whitespace-nowrap">
+                                    <div class="flex items-center gap-2">
+                                      <span>${escapeHtml(u.username)}</span>
+                                      ${
+                                        isSelf
+                                          ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-300 border border-teal-500/25">Saját fiók</span>`
+                                          : ''
+                                      }
+                                    </div>
+                                  </td>
+                                  <td class="py-3.5 px-4 font-mono text-zinc-400 whitespace-nowrap">
+                                    ${u.created_at ? formatBudapestDateTime(new Date(u.created_at).getTime()) : '-'}
+                                  </td>
+                                  <td class="py-3.5 px-4 text-zinc-300 whitespace-nowrap">${userInactCount} db</td>
+                                  <td class="py-3.5 px-4 sm:px-6 text-right whitespace-nowrap">
+                                    <button type="button" data-admin-delete-user-id="${escapeHtml(u.id)}"
+                                      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition-all cursor-pointer">
+                                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                      <span>FELHASZNÁLÓ TÖRLÉSE</span>
+                                    </button>
+                                  </td>
+                                </tr>
+                              `;
+                            })
+                            .join('')}
+                        </tbody>
+                      </table>
+                    </div>`
+              }
+            </section>
+
+            <!-- ADMIN PASSWORD CHANGE SECTION -->
+            <section class="bg-[#11161b] border border-white/[0.07] rounded-2xl shadow-xl overflow-hidden">
+              <div class="px-5 sm:px-6 py-4 border-b border-white/[0.07] bg-[#0e1318] flex items-center gap-2.5">
+                <i data-lucide="key-round" class="w-4 h-4 text-emerald-400"></i>
+                <h2 class="text-sm sm:text-base font-extrabold uppercase tracking-wider text-white">JELSZÓ MÓDOSÍTÁSA</h2>
+              </div>
+
+              <form id="admin-change-pw-form" class="p-5 sm:p-6 space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Jelenlegi admin jelszó</label>
+                    <input type="password" id="pw-current" placeholder="••••" required
+                      class="w-full bg-[#080a0c] border border-white/[0.1] focus:border-emerald-500/60 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 outline-none" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Új admin jelszó</label>
+                    <input type="password" id="pw-new" placeholder="Min. 3 karakter" minlength="3" required
+                      class="w-full bg-[#080a0c] border border-white/[0.1] focus:border-emerald-500/60 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 outline-none" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">Új admin jelszó megerősítése</label>
+                    <input type="password" id="pw-confirm" placeholder="Új jelszó újra" minlength="3" required
+                      class="w-full bg-[#080a0c] border border-white/[0.1] focus:border-emerald-500/60 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 outline-none" />
+                  </div>
+                </div>
+                <div class="flex justify-end pt-1">
+                  <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-extrabold tracking-wider uppercase bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 transition-all cursor-pointer">
+                    <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+                    <span>ADMIN JELSZÓ MÓDOSÍTÁSA</span>
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+        `;
+      } else {
+        // USER DASHBOARD VIEW
+        bodyHtml = `
+          <!-- Welcome & CTA Banner -->
+          <div class="bg-[#11161b] border border-white/[0.07] rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
+            <div>
+              <h1 class="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+                Üdvözlünk, <span class="text-emerald-400">${escapeHtml(state.currentUser.username)}</span>!
+              </h1>
+              <p class="text-xs sm:text-sm text-zinc-400 mt-1">
+                Kezeld saját inaktivitásaidat vagy rögzíts új távollétet az alábbi gombbal.
+              </p>
+            </div>
+
+            <button type="button" id="btn-open-create"
+              class="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-extrabold text-xs sm:text-sm tracking-wider uppercase bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-zinc-950 shadow-[0_0_25px_rgba(16,185,129,0.3)] hover:shadow-[0_0_30px_rgba(16,185,129,0.45)] transition-all cursor-pointer shrink-0">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              <span>+ INAKTIVITÁS RÖGZÍTÉSE</span>
+            </button>
+          </div>
+
+          <!-- 3 Stat Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-[#11161b] border border-white/[0.07] hover:border-emerald-500/25 rounded-2xl p-5 transition-all shadow-lg">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold uppercase tracking-wider text-zinc-400">Összes inaktivitás</span>
+                <div class="w-8 h-8 rounded-lg bg-zinc-800/80 border border-white/[0.06] flex items-center justify-center">
+                  <i data-lucide="calendar" class="w-4 h-4 text-zinc-300"></i>
+                </div>
+              </div>
+              <div class="text-3xl font-extrabold text-white">${totalCount}</div>
+              <div class="text-xs text-zinc-500 mt-1">Összes rögzített bejegyzés</div>
+            </div>
+
+            <div class="bg-[#11161b] border border-emerald-500/25 hover:border-emerald-500/45 rounded-2xl p-5 transition-all shadow-lg">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Aktív inaktivitások</span>
+                <div class="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center">
+                  <i data-lucide="activity" class="w-4 h-4 text-emerald-400"></i>
+                </div>
+              </div>
+              <div class="text-3xl font-extrabold text-emerald-400">${activeCount}</div>
+              <div class="text-xs text-zinc-400 mt-1">Jelenleg folyamatban lévő távollét</div>
+            </div>
+
+            <div class="bg-[#11161b] border border-white/[0.07] hover:border-teal-500/30 rounded-2xl p-5 transition-all shadow-lg">
+              <div class="flex items-center justify-between mb-3">
+                <span class="text-xs font-bold uppercase tracking-wider text-zinc-400">Saját inaktivitások</span>
+                <div class="w-8 h-8 rounded-lg bg-teal-500/15 border border-teal-500/30 flex items-center justify-center">
+                  <i data-lucide="user-check" class="w-4 h-4 text-teal-300"></i>
+                </div>
+              </div>
+              <div class="text-3xl font-extrabold text-white">${myInactivities.length}</div>
+              <div class="text-xs text-zinc-500 mt-1">Általad rögzített bejegyzések</div>
+            </div>
+          </div>
+
+          <!-- SAJÁT INAKTIVITÁSAIM -->
+          <section class="bg-[#11161b] border border-white/[0.07] rounded-2xl shadow-xl overflow-hidden">
+            <div class="px-5 sm:px-6 py-4 border-b border-white/[0.07] bg-[#0e1318] flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <i data-lucide="calendar" class="w-4 h-4 text-emerald-400"></i>
+                <h2 class="text-sm sm:text-base font-extrabold uppercase tracking-wider text-white">SAJÁT INAKTIVITÁSAIM</h2>
+              </div>
+              <span class="text-xs font-semibold text-zinc-400">${myInactivities.length} db bejegyzés</span>
+            </div>
+
+            ${
+              state.loading
+                ? `<div class="p-10 text-center text-sm text-zinc-400">Betöltés...</div>`
+                : myInactivities.length === 0
+                ? `<div class="p-10 text-center space-y-3">
+                    <p class="text-sm text-zinc-400">Még nem rögzítettél egyetlen inaktivitást sem.</p>
+                    <button type="button" id="btn-empty-create" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition-all cursor-pointer">
+                      <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                      <span>Első inaktivitás rögzítése</span>
+                    </button>
+                  </div>`
+                : `<div class="divide-y divide-white/[0.06]">
+                    ${myInactivities
+                      .map((item) => {
+                        const st = getInactivityStatus(item.startMs, item.endMs, nowMs);
+                        const dur = formatDurationHu(item.startMs, item.endMs);
+                        return `
+                          <div class="p-5 sm:px-6 hover:bg-white/[0.02] transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                            <div class="space-y-2">
+                              <div class="flex flex-wrap items-center gap-2.5">
+                                ${renderStatusBadge(st)}
+                                <span class="text-xs sm:text-sm font-mono font-semibold text-white bg-[#080a0c] px-3 py-1 rounded-lg border border-white/[0.07]">
+                                  ${formatBudapestDateTime(item.startMs)} → ${formatBudapestDateTime(item.endMs)}
+                                </span>
+                                <span class="text-xs text-zinc-400">(${dur})</span>
+                                ${
+                                  item.createdByAdmin
+                                    ? `<span class="text-[11px] px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">Admin által rögzítve</span>`
+                                    : ''
+                                }
+                              </div>
+                              <p class="text-sm text-zinc-300 leading-relaxed">${escapeHtml(item.reason)}</p>
+                            </div>
+
+                            <div class="flex items-center gap-2 shrink-0">
+                              <button type="button" data-edit-id="${escapeHtml(item.id)}"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#080a0c] hover:bg-emerald-500/15 text-zinc-200 hover:text-emerald-300 border border-white/[0.1] hover:border-emerald-500/35 transition-all cursor-pointer">
+                                <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                                <span>Módosítás</span>
+                              </button>
+
+                              <button type="button" data-delete-id="${escapeHtml(item.id)}"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 transition-all cursor-pointer">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                <span>Törlés</span>
+                              </button>
+                            </div>
+                          </div>
+                        `;
+                      })
+                      .join('')}
+                  </div>`
+            }
+          </section>
+        `;
+      }
+
+      // Create / Edit Modal
+      let createEditModalHtml = '';
+      if (state.showCreateModal || state.editingItem) {
+        const isEdit = Boolean(state.editingItem);
+        const initialStart = isEdit
+          ? epochToBudapestDateInput(state.editingItem.startMs)
+          : epochToBudapestDateInput(Date.now());
+        const initialEnd = state.formIndefinite
+          ? 'Határozatlan ideig'
+          : isEdit
+          ? state.editingItem.endMs
+            ? epochToBudapestDateInput(state.editingItem.endMs)
+            : ''
+          : epochToBudapestDateInput(Date.now() + 2 * 24 * 60 * 60 * 1000);
+        const initialReason = isEdit ? state.editingItem.reason : '';
+
+        createEditModalHtml = `
+          <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+            <div class="w-full max-w-lg bg-[#11161b] border border-emerald-500/30 rounded-2xl shadow-2xl overflow-hidden">
+              <div class="px-6 py-4 border-b border-white/[0.08] bg-[#0e1318] flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                  <i data-lucide="calendar" class="w-5 h-5 text-emerald-400"></i>
+                  <h3 class="text-base font-extrabold uppercase tracking-wider text-white">
+                    ${isEdit ? 'Inaktivitás módosítása' : 'Inaktivitás rögzítése'}
+                  </h3>
+                </div>
+                <button type="button" id="btn-close-modal" class="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer">
+                  <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+              </div>
+
+              <form id="inactivity-modal-form" class="p-6 space-y-4">
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+                    1. Felhasználónév
+                  </label>
+                  <div class="relative">
+                    <input type="text" value="${escapeHtml(state.currentUser.username)}" readonly disabled
+                      class="w-full bg-[#080a0c]/70 border border-white/[0.07] rounded-xl px-3.5 py-2.5 text-sm text-zinc-400 font-semibold cursor-not-allowed" />
+                    <i data-lucide="lock" class="w-3.5 h-3.5 text-zinc-500 absolute right-3.5 top-1/2 -translate-y-1/2"></i>
+                  </div>
+                </div>
+
+                <div class="space-y-2">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+                        2. Mettől <span class="text-rose-400">*</span>
+                      </label>
+                      <input type="text" id="modal-start" value="${escapeHtml(initialStart)}" placeholder="Pl. 2026.12.12" required
+                        class="w-full bg-[#080a0c] border border-white/[0.1] focus:border-emerald-500/60 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono placeholder-zinc-600 outline-none" />
+                    </div>
+
+                    <div>
+                      <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                          3. Meddig ${!state.formIndefinite ? '<span class="text-rose-400">*</span>' : ''}
+                        </label>
+                        <button type="button" id="btn-modal-indefinite"
+                          class="px-2 py-0.5 rounded-md text-[11px] font-bold border transition-all cursor-pointer ${
+                            state.formIndefinite
+                              ? 'bg-emerald-500 text-zinc-950 border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.3)]'
+                              : 'bg-[#080a0c] hover:bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                          }">
+                          Nem tudom meddig
+                        </button>
+                      </div>
+                      <input type="text" id="modal-end" value="${escapeHtml(initialEnd)}" placeholder="Pl. 2026.12.17"
+                        ${state.formIndefinite ? 'disabled' : 'required'}
+                        class="w-full border rounded-xl px-3.5 py-2.5 text-sm font-mono outline-none transition-colors ${
+                          state.formIndefinite
+                            ? 'bg-[#080a0c]/50 border-emerald-500/25 text-emerald-300/80 cursor-not-allowed'
+                            : 'bg-[#080a0c] border-white/[0.1] focus:border-emerald-500/60 text-white placeholder-zinc-600'
+                        }" />
+                    </div>
+                  </div>
+                  <p class="text-[11px] text-zinc-500">
+                    Formátum: <span class="font-mono text-zinc-300">ÉÉÉÉ.HH.NN</span> (pl. <span class="font-mono text-emerald-400">2026.12.12</span>), vagy kattints a <span class="text-emerald-400 font-semibold">Nem tudom meddig</span> gombra.
+                  </p>
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+                    4. Indok <span class="text-rose-400">*</span>
+                  </label>
+                  <textarea id="modal-reason" rows="3" placeholder="Írd le röviden az inaktivitás okát..." required
+                    class="w-full bg-[#080a0c] border border-white/[0.1] focus:border-emerald-500/60 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-zinc-600 outline-none resize-none">${escapeHtml(initialReason)}</textarea>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2.5">
+                  <button type="button" id="btn-cancel-modal" class="px-4 py-2.5 rounded-xl text-xs font-bold text-zinc-300 hover:text-white bg-white/[0.05] hover:bg-white/[0.1] transition-colors cursor-pointer">
+                    Mégse
+                  </button>
+                  <button type="submit" class="px-5 py-2.5 rounded-xl text-xs font-extrabold tracking-wider uppercase bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-zinc-950 shadow-[0_0_20px_rgba(16,185,129,0.3)] transition-all cursor-pointer">
+                    ${isEdit ? 'MÓDOSÍTÁS MENTÉSE' : 'RÖGZÍTÉS'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+      }
+
+      // Delete Confirmation Modal
+      let deleteModalHtml = '';
+      if (state.deleteTarget) {
+        const { item } = state.deleteTarget;
+        deleteModalHtml = `
+          <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+            <div class="w-full max-w-md bg-[#11161b] border border-rose-500/35 rounded-2xl p-6 shadow-2xl space-y-4">
+              <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
+                  <i data-lucide="alert-triangle" class="w-5 h-5 text-rose-400"></i>
+                </div>
+                <div>
+                  <h3 class="text-base font-extrabold text-white">Inaktivitás törlésének megerősítése</h3>
+                  <p class="text-xs sm:text-sm text-zinc-400 mt-1">
+                    Biztosan törölni szeretnéd <strong class="text-white">${escapeHtml(item.username)}</strong> inaktivitását
+                    (<span class="font-mono text-zinc-300">${formatBudapestDateTime(item.startMs)} – ${formatBudapestDateTime(item.endMs)}</span>)?
+                    Ez a művelet nem vonható vissza.
+                  </p>
+                </div>
+              </div>
+              <div class="flex items-center justify-end gap-2.5 pt-2">
+                <button type="button" id="btn-cancel-delete" class="px-4 py-2 rounded-xl text-xs font-bold text-zinc-300 hover:text-white bg-white/[0.06] hover:bg-white/[0.1] transition-colors cursor-pointer">
+                  Mégse
+                </button>
+                <button type="button" id="btn-confirm-delete" class="px-4 py-2 rounded-xl text-xs font-extrabold uppercase tracking-wider bg-rose-500 hover:bg-rose-400 text-white shadow-[0_0_20px_rgba(244,63,94,0.35)] transition-all cursor-pointer">
+                  IGEN, TÖRLÉS
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // Delete User Confirmation Modal
+      let deleteUserModalHtml = '';
+      if (state.deleteUserTarget) {
+        const u = state.deleteUserTarget;
+        deleteUserModalHtml = `
+          <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+            <div class="w-full max-w-md bg-[#11161b] border border-rose-500/35 rounded-2xl p-6 shadow-2xl space-y-4">
+              <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
+                  <i data-lucide="alert-triangle" class="w-5 h-5 text-rose-400"></i>
+                </div>
+                <div>
+                  <h3 class="text-base font-extrabold text-white">Felhasználó törlésének megerősítése</h3>
+                  <p class="text-xs sm:text-sm text-zinc-400 mt-1">
+                    Biztosan törölni szeretnéd <strong class="text-white">${escapeHtml(u.username)}</strong> fiókját és az összes hozzá tartozó inaktivitást?
+                    Ez a művelet végleges és nem vonható vissza.
+                  </p>
+                </div>
+              </div>
+              <div class="flex items-center justify-end gap-2.5 pt-2">
+                <button type="button" id="btn-cancel-delete-user" class="px-4 py-2 rounded-xl text-xs font-bold text-zinc-300 hover:text-white bg-white/[0.06] hover:bg-white/[0.1] transition-colors cursor-pointer">
+                  Mégse
+                </button>
+                <button type="button" id="btn-confirm-delete-user" class="px-4 py-2 rounded-xl text-xs font-extrabold uppercase tracking-wider bg-rose-500 hover:bg-rose-400 text-white shadow-[0_0_20px_rgba(244,63,94,0.35)] transition-all cursor-pointer">
+                  IGEN, FIÓK TÖRLÉSE
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <header class="sticky top-0 z-30 border-b border-white/[0.07] bg-[#0b0e12]/90 backdrop-blur-md">
+          <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <button type="button" id="btn-brand-home" class="flex items-center gap-2.5 text-left group cursor-pointer">
+              <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/35 flex items-center justify-center shadow-[0_0_20px_rgba(16,185,129,0.2)] group-hover:border-emerald-400 transition-colors">
+                <i data-lucide="shield" class="w-5 h-5 text-emerald-400"></i>
+              </div>
+              <div>
+                <div class="font-extrabold tracking-wider text-sm sm:text-base text-white">
+                  INAKTIVITÁS <span class="text-emerald-400">KEZELŐ</span>
+                </div>
+                <div class="text-[11px] text-zinc-400 font-mono hidden sm:block">
+                  <span class="live-clock">${getBudapestNowFormatted()}</span> (HU)
+                </div>
+              </div>
+            </button>
+
+            <div class="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+              <button type="button" id="btn-open-sql" title="Supabase SQL séma"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#11161b] hover:bg-white/[0.06] text-zinc-300 hover:text-emerald-400 border border-white/[0.08] transition-all cursor-pointer">
+                <i data-lucide="file-code-2" class="w-3.5 h-3.5 text-emerald-400"></i>
+                <span class="hidden md:inline">SQL</span>
+              </button>
+
+              <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#11161b] border border-white/[0.08] text-xs font-semibold text-zinc-200">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.8)]"></span>
+                <span>${escapeHtml(state.currentUser.username)}</span>
+              </div>
+
+              <button type="button" id="btn-header-admin"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold tracking-wide transition-all cursor-pointer ${
+                  state.activeView === 'admin-panel' || state.activeView === 'admin-login'
+                    ? 'bg-emerald-500 text-zinc-950 shadow-[0_0_16px_rgba(16,185,129,0.35)]'
+                    : 'bg-[#11161b] hover:bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                }">
+                <i data-lucide="shield" class="w-3.5 h-3.5"></i>
+                <span>${state.isAdminAuthenticated ? 'ADMIN PANEL' : 'ADMIN BELÉPÉS'}</span>
+              </button>
+
+              <button type="button" id="btn-logout"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#11161b] hover:bg-rose-500/15 text-zinc-300 hover:text-rose-300 border border-white/[0.08] hover:border-rose-500/30 transition-all cursor-pointer">
+                <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">Kijelentkezés</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+          ${bodyHtml}
+        </main>
+
+        ${createEditModalHtml}
+        ${deleteModalHtml}
+        ${deleteUserModalHtml}
+        ${renderSqlModal()}
+      `;
+    }
+
+    // ============================================================================
+    // RENDER & EVENT BINDING
+    // ============================================================================
+    function render() {
+      const root = document.getElementById('app');
+      if (!root) return;
+
+      root.innerHTML = state.currentUser ? renderMainApp() : renderAuthScreen();
+      if (window.lucide) lucide.createIcons();
+      bindEvents();
+    }
+
+    function bindEvents() {
+      // SQL Modal buttons
+      const btnOpenSql = document.getElementById('btn-open-sql');
+      if (btnOpenSql) btnOpenSql.onclick = () => { state.showSqlModal = true; render(); };
+
+      const btnCloseSql = document.getElementById('btn-close-sql');
+      if (btnCloseSql) btnCloseSql.onclick = () => { state.showSqlModal = false; render(); };
+
+      const btnCopySql = document.getElementById('btn-copy-sql');
+      if (btnCopySql) {
+        btnCopySql.onclick = () => {
+          const ta = document.createElement('textarea');
+          ta.value = SUPABASE_SQL_SCHEMA;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          showToast('SQL kód vágólapra másolva!', 'success');
+        };
+      }
+
+      // Auth Screen Events
+      const tabLogin = document.getElementById('tab-login');
+      if (tabLogin) tabLogin.onclick = () => { state.authTab = 'login'; render(); };
+
+      const tabRegister = document.getElementById('tab-register');
+      if (tabRegister) tabRegister.onclick = () => { state.authTab = 'register'; render(); };
+
+      const authForm = document.getElementById('auth-form');
+      if (authForm) {
+        authForm.onsubmit = async (e) => {
+          e.preventDefault();
+          const username = document.getElementById('auth-username').value.trim();
+          const password = document.getElementById('auth-password').value;
+
+          if (!username) return showToast('Add meg a felhasználóneved!', 'error');
+          if (password.length < 3) return showToast('A jelszó legalább 3 karakter legyen!', 'error');
+
+          const btn = document.getElementById('auth-submit-btn');
+          btn.disabled = true;
+          btn.textContent = 'FELDOLGOZÁS...';
+
+          try {
+            const session =
+              state.authTab === 'register'
+                ? await dbService.registerUser(username, password)
+                : await dbService.loginUser(username, password);
+
+            state.currentUser = session;
+            writeLocal(STORAGE_KEYS.SESSION_USER, session);
+            state.activeView = 'dashboard';
+            showToast(
+              state.authTab === 'register'
+                ? `Sikeres regisztráció! Üdvözlünk, ${session.username}!`
+                : `Sikeres bejelentkezés, ${session.username}!`,
+              'success'
+            );
+            await refreshData();
+          } catch (err) {
+            showToast(err.message || 'Sikertelen művelet!', 'error');
+            btn.disabled = false;
+            btn.textContent = state.authTab === 'login' ? 'BEJELENTKEZÉS' : 'REGISZTRÁCIÓ ÉS BELÉPÉS';
+          }
+        };
+      }
+
+      // Navigation & Logout
+      const btnBrandHome = document.getElementById('btn-brand-home');
+      if (btnBrandHome) btnBrandHome.onclick = () => { state.activeView = 'dashboard'; render(); };
+
+      const btnBackDash = document.getElementById('btn-back-dashboard');
+      if (btnBackDash) btnBackDash.onclick = () => { state.activeView = 'dashboard'; render(); };
+
+      const btnLogout = document.getElementById('btn-logout');
+      if (btnLogout) {
+        btnLogout.onclick = () => {
+          state.currentUser = null;
+          state.isAdminAuthenticated = false;
+          state.activeView = 'dashboard';
+          writeLocal(STORAGE_KEYS.SESSION_USER, null);
+          writeLocal(STORAGE_KEYS.SESSION_ADMIN, false);
+          showToast('Sikeresen kijelentkeztél.', 'info');
+          render();
+        };
+      }
+
+      const btnHeaderAdmin = document.getElementById('btn-header-admin');
+      if (btnHeaderAdmin) {
+        btnHeaderAdmin.onclick = () => {
+          if (state.isAdminAuthenticated) {
+            state.activeView = state.activeView === 'admin-panel' ? 'dashboard' : 'admin-panel';
+          } else {
+            state.activeView = 'admin-login';
+          }
+          render();
+        };
+      }
+
+      // Admin Login Submit
+      const adminLoginForm = document.getElementById('admin-login-form');
+      if (adminLoginForm) {
+        adminLoginForm.onsubmit = async (e) => {
+          e.preventDefault();
+          const pw = document.getElementById('admin-pw-input').value;
+          try {
+            const ok = await dbService.verifyAdminPassword(pw);
+            if (!ok) {
+              showToast('Hibás admin jelszó!', 'error');
+              return;
+            }
+            state.isAdminAuthenticated = true;
+            writeLocal(STORAGE_KEYS.SESSION_ADMIN, true);
+            state.activeView = 'admin-panel';
+            showToast('Sikeres admin belépés!', 'success');
+            render();
+          } catch (err) {
+            showToast(err.message || 'Hiba az ellenőrzéskor.', 'error');
+          }
+        };
+      }
+
+      // Admin Search & Filter
+      const adminSearchInput = document.getElementById('admin-search-input');
+      if (adminSearchInput) {
+        adminSearchInput.oninput = (e) => {
+          state.adminSearch = e.target.value;
+          render();
+          const inp = document.getElementById('admin-search-input');
+          if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+        };
+      }
+
+      const adminStatusSelect = document.getElementById('admin-status-select');
+      if (adminStatusSelect) {
+        adminStatusSelect.onchange = (e) => {
+          state.adminStatusFilter = e.target.value;
+          render();
+        };
+      }
+
+      // Admin "Nem tudom meddig" toggle
+      const btnAdminIndef = document.getElementById('btn-admin-indefinite');
+      if (btnAdminIndef) {
+        btnAdminIndef.onclick = () => {
+          state.adminFormIndefinite = !state.adminFormIndefinite;
+          render();
+        };
+      }
+
+      // Admin Create Inactivity for Registered User
+      const adminCreateForm = document.getElementById('admin-create-form');
+      if (adminCreateForm) {
+        adminCreateForm.onsubmit = async (e) => {
+          e.preventDefault();
+          const targetUserId = document.getElementById('admin-target-user').value;
+          const startStr = document.getElementById('admin-form-start').value;
+          const endStr = document.getElementById('admin-form-end').value;
+          const reasonStr = document.getElementById('admin-form-reason').value;
+
+          if (!targetUserId) return showToast('Válassz ki egy regisztrált felhasználót!', 'error');
+          const targetUser = state.usersList.find((u) => u.id === targetUserId);
+          if (!targetUser) return showToast('A felhasználó nem található!', 'error');
+
+          const validated = validateInactivityInputs(startStr, endStr, reasonStr, state.adminFormIndefinite);
+          if (!validated) return;
+
+          try {
+            await dbService.createInactivity({
+              userId: targetUser.id,
+              username: targetUser.username,
+              startMs: validated.startMs,
+              endMs: validated.endMs,
+              reason: validated.reason,
+              createdByAdmin: true
+            });
+            state.adminFormIndefinite = false;
+            showToast(`Inaktivitás rögzítve ${targetUser.username} részére!`, 'success');
+            await refreshData();
+          } catch (err) {
+            showToast(err.message || 'Hiba a rögzítéskor.', 'error');
+          }
+        };
+      }
+
+      // Admin Change Password
+      const adminChangePwForm = document.getElementById('admin-change-pw-form');
+      if (adminChangePwForm) {
+        adminChangePwForm.onsubmit = async (e) => {
+          e.preventDefault();
+          const curPw = document.getElementById('pw-current').value;
+          const newPw = document.getElementById('pw-new').value;
+          const confPw = document.getElementById('pw-confirm').value;
+
+          if (newPw.length < 3) return showToast('Az új jelszó legalább 3 karakter legyen!', 'error');
+          if (newPw !== confPw) return showToast('Az új jelszó és a megerősítés nem egyezik!', 'error');
+
+          try {
+            await dbService.changeAdminPassword(curPw, newPw);
+            adminChangePwForm.reset();
+            showToast('Admin jelszó sikeresen módosítva!', 'success');
+          } catch (err) {
+            showToast(err.message || 'Hibás jelenlegi admin jelszó!', 'error');
+          }
+        };
+      }
+
+      // User Create Modal Open
+      const openCreateHandler = () => {
+        state.editingItem = null;
+        state.formIndefinite = false;
+        state.showCreateModal = true;
+        render();
+      };
+      const btnOpenCreate = document.getElementById('btn-open-create');
+      if (btnOpenCreate) btnOpenCreate.onclick = openCreateHandler;
+      const btnEmptyCreate = document.getElementById('btn-empty-create');
+      if (btnEmptyCreate) btnEmptyCreate.onclick = openCreateHandler;
+
+      // Close Create/Edit Modal
+      const closeModalHandler = () => {
+        state.showCreateModal = false;
+        state.editingItem = null;
+        render();
+      };
+      const btnCloseModal = document.getElementById('btn-close-modal');
+      if (btnCloseModal) btnCloseModal.onclick = closeModalHandler;
+      const btnCancelModal = document.getElementById('btn-cancel-modal');
+      if (btnCancelModal) btnCancelModal.onclick = closeModalHandler;
+
+      // Modal "Nem tudom meddig" toggle
+      const btnModalIndef = document.getElementById('btn-modal-indefinite');
+      if (btnModalIndef) {
+        btnModalIndef.onclick = () => {
+          const curStart = document.getElementById('modal-start')?.value || '';
+          const curReason = document.getElementById('modal-reason')?.value || '';
+          state.formIndefinite = !state.formIndefinite;
+          render();
+          if (document.getElementById('modal-start')) document.getElementById('modal-start').value = curStart;
+          if (document.getElementById('modal-reason')) document.getElementById('modal-reason').value = curReason;
+        };
+      }
+
+      // Modal Form Submit (Create or Update)
+      const modalForm = document.getElementById('inactivity-modal-form');
+      if (modalForm) {
+        modalForm.onsubmit = async (e) => {
+          e.preventDefault();
+          const startStr = document.getElementById('modal-start').value;
+          const endStr = document.getElementById('modal-end').value;
+          const reasonStr = document.getElementById('modal-reason').value;
+
+          const validated = validateInactivityInputs(startStr, endStr, reasonStr, state.formIndefinite);
+          if (!validated) return;
+
+          try {
+            if (state.editingItem) {
+              await dbService.updateInactivity({
+                id: state.editingItem.id,
+                userId: state.currentUser.id,
+                startMs: validated.startMs,
+                endMs: validated.endMs,
+                reason: validated.reason
+              });
+              showToast('Inaktivitás sikeresen módosítva!', 'success');
+            } else {
+              await dbService.createInactivity({
+                userId: state.currentUser.id,
+                username: state.currentUser.username,
+                startMs: validated.startMs,
+                endMs: validated.endMs,
+                reason: validated.reason,
+                createdByAdmin: false
+              });
+              showToast('Inaktivitás sikeresen rögzítve!', 'success');
+            }
+            state.showCreateModal = false;
+            state.editingItem = null;
+            await refreshData();
+          } catch (err) {
+            showToast(err.message || 'Hiba a mentés során.', 'error');
+          }
+        };
+      }
+
+      // Edit Buttons in User List
+      document.querySelectorAll('[data-edit-id]').forEach((btn) => {
+        btn.onclick = () => {
+          const id = btn.getAttribute('data-edit-id');
+          const found = state.inactivities.find((i) => i.id === id);
+          if (!found) return;
+          state.showCreateModal = false;
+          state.editingItem = found;
+          state.formIndefinite = !found.endMs;
+          render();
+        };
+      });
+
+      // Delete Buttons (User & Admin)
+      document.querySelectorAll('[data-delete-id]').forEach((btn) => {
+        btn.onclick = () => {
+          const id = btn.getAttribute('data-delete-id');
+          const found = state.inactivities.find((i) => i.id === id);
+          if (found) {
+            state.deleteTarget = { item: found, isAdmin: false };
+            render();
+          }
+        };
+      });
+
+      document.querySelectorAll('[data-admin-delete-id]').forEach((btn) => {
+        btn.onclick = () => {
+          const id = btn.getAttribute('data-admin-delete-id');
+          const found = state.inactivities.find((i) => i.id === id);
+          if (found) {
+            state.deleteTarget = { item: found, isAdmin: true };
+            render();
+          }
+        };
+      });
+
+      // Admin Delete User Buttons
+      document.querySelectorAll('[data-admin-delete-user-id]').forEach((btn) => {
+        btn.onclick = () => {
+          const id = btn.getAttribute('data-admin-delete-user-id');
+          const foundUser = state.usersList.find((u) => u.id === id);
+          if (foundUser) {
+            state.deleteUserTarget = foundUser;
+            render();
+          }
+        };
+      });
+
+      const btnCancelDeleteUser = document.getElementById('btn-cancel-delete-user');
+      if (btnCancelDeleteUser) btnCancelDeleteUser.onclick = () => { state.deleteUserTarget = null; render(); };
+
+      const btnConfirmDeleteUser = document.getElementById('btn-confirm-delete-user');
+      if (btnConfirmDeleteUser) {
+        btnConfirmDeleteUser.onclick = async () => {
+          if (!state.deleteUserTarget) return;
+          const targetUser = state.deleteUserTarget;
+          try {
+            await dbService.deleteUser(targetUser.id);
+            state.deleteUserTarget = null;
+            if (state.currentUser && state.currentUser.id === targetUser.id) {
+              state.currentUser = null;
+              state.isAdminAuthenticated = false;
+              state.activeView = 'dashboard';
+              writeLocal(STORAGE_KEYS.SESSION_USER, null);
+              writeLocal(STORAGE_KEYS.SESSION_ADMIN, false);
+              showToast('A saját fiókod törölve lett.', 'info');
+              render();
+              return;
+            }
+            showToast(`${targetUser.username} felhasználó sikeresen törölve!`, 'success');
+            await refreshData();
+          } catch (err) {
+            showToast(err.message || 'Hiba a felhasználó törlése során. Ellenőrizd a Supabase DELETE jogosultságot!', 'error');
+          }
+        };
+      }
+
+      // Delete Confirmation Modal Buttons
+      const btnCancelDelete = document.getElementById('btn-cancel-delete');
+      if (btnCancelDelete) btnCancelDelete.onclick = () => { state.deleteTarget = null; render(); };
+
+      const btnConfirmDelete = document.getElementById('btn-confirm-delete');
+      if (btnConfirmDelete) {
+        btnConfirmDelete.onclick = async () => {
+          if (!state.deleteTarget) return;
+          const { item, isAdmin } = state.deleteTarget;
+          try {
+            await dbService.deleteInactivity({
+              id: item.id,
+              userId: state.currentUser.id,
+              isAdmin
+            });
+            state.deleteTarget = null;
+            showToast('Inaktivitás sikeresen törölve!', 'success');
+            await refreshData();
+          } catch (err) {
+            showToast(err.message || 'Hiba a törlés során.', 'error');
+          }
+        };
+      }
+    }
+
+    // Live Budapest Clock Update every second
+    setInterval(() => {
+      const formatted = getBudapestNowFormatted();
+      document.querySelectorAll('.live-clock').forEach((el) => {
+        el.textContent = formatted;
+      });
+    }, 1000);
+
+    // Boot Application
+    render();
+    refreshData();
+    setupRealtimeSync();
+  </script>
+</body>
+</html>
