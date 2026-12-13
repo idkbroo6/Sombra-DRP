@@ -1,0 +1,2108 @@
+<!DOCTYPE html>
+<html lang="hu" class="dark">
+<head>
+    <meta charset="UTF-8">
+<!-- This site is hosted on Netlify. Anyone can build and deploy a site
+     like this one for free: https://netlify.new/?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=aaf826c4-37cd-44cb-836d-53377940e900
+     Netlify hosting facts for this site: static/SSR served via Netlify Edge. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SOMBRAS DA MORTE | Feketepiaci Rendeléskezelő</title>
+    <!-- Tailwind CSS betöltése -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter és Rajdhani a kartell/taktikai stílushoz -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome ikonok -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Rajdhani', 'sans-serif'],
+                    },
+                    colors: {
+                        cartel: {
+                            bg: '#080b09',
+                            card: '#0f1511',
+                            cardHover: '#141d17',
+                            border: '#1c2b21',
+                            emerald: '#10b981',
+                            neon: '#22c55e',
+                            darkGreen: '#064e3b'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #080b09;
+            color: #e2e8f0;
+            background-image: 
+                radial-gradient(circle at 15% 15%, rgba(16, 185, 129, 0.06) 0%, transparent 40%),
+                radial-gradient(circle at 85% 85%, rgba(34, 197, 94, 0.05) 0%, transparent 40%);
+            min-height: 100vh;
+        }
+        /* Egyedi görgetősáv */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #080b09;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1c2b21;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #10b981;
+        }
+        .glow-green {
+            box-shadow: 0 0 20px rgba(16, 185, 129, 0.15);
+        }
+        .text-glow {
+            text-shadow: 0 0 12px rgba(34, 197, 94, 0.4);
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-emerald-500 selection:text-black">
+
+    <!-- Egyszeri Regisztráció / Belépés Kapu (minden megnyitáskor Belépés, ha már van regisztrált fiók) -->
+    <div id="session-auth-gate" class="fixed inset-0 z-50 flex items-center justify-center bg-[#060907]/95 backdrop-blur-md p-4">
+        <div class="w-full max-w-md rounded-2xl bg-cartel-card border border-emerald-500/40 p-6 sm:p-7 shadow-2xl glow-green">
+            <div class="flex flex-col items-center text-center mb-6">
+                <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-950 to-black border border-emerald-500/40 flex items-center justify-center glow-green mb-3">
+                    <svg class="w-8 h-8 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="9" cy="12" r="1.2" fill="currentColor"/>
+                        <circle cx="15" cy="12" r="1.2" fill="currentColor"/>
+                        <path d="M8 20v-2a2 2 0 0 1-2-2v-3a6 6 0 1 1 12 0v3a2 2 0 0 1-2 2v2"/>
+                        <path d="M10 20v-2"/>
+                        <path d="M14 20v-2"/>
+                        <path d="M12 15l-1 1.5h2L12 15z"/>
+                    </svg>
+                </div>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-widest bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 mb-1.5">
+                    SOMBRAS DA MORTE
+                </span>
+                <h2 id="auth-gate-title" class="font-display text-2xl sm:text-3xl font-bold text-white uppercase tracking-wide text-glow">
+                    Belépés
+                </h2>
+                <p id="auth-gate-desc" class="text-xs text-gray-400 mt-1">
+                    Lépj be a regisztrált neveddel és jelszavaddal. Craftoláskor automatikusan ez a név kerül kiírásra.
+                </p>
+            </div>
+
+            <!-- Fülváltó: Belépés / Új Regisztráció -->
+            <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-cartel-bg border border-cartel-border mb-4">
+                <button type="button" id="auth-tab-login" onclick="setAuthGateMode('login')" class="py-2 rounded-lg text-xs font-bold uppercase tracking-wider bg-emerald-500 text-black transition-all">
+                    Belépés
+                </button>
+                <button type="button" id="auth-tab-register" onclick="setAuthGateMode('register')" class="py-2 rounded-lg text-xs font-semibold uppercase tracking-wider text-gray-400 hover:text-white transition-all">
+                    Regisztráció
+                </button>
+            </div>
+
+            <form id="session-auth-form" onsubmit="submitSessionAuth(event)" class="space-y-4">
+                <div>
+                    <label for="auth-username-input" class="block text-xs font-semibold uppercase tracking-wider text-emerald-400 mb-1.5">
+                        Név *
+                    </label>
+                    <div class="relative">
+                        <i class="fa-solid fa-user absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 text-xs"></i>
+                        <input type="text" id="auth-username-input" required autocomplete="username" placeholder="Add meg a felhasználóneved" class="w-full pl-9 pr-4 py-2.5 rounded-xl bg-cartel-bg border border-cartel-border text-sm text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500 transition-colors">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="auth-password-input" class="block text-xs font-semibold uppercase tracking-wider text-emerald-400 mb-1.5">
+                        Jelszó *
+                    </label>
+                    <div class="relative">
+                        <i class="fa-solid fa-key absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 text-xs"></i>
+                        <input type="password" id="auth-password-input" required minlength="3" autocomplete="current-password" placeholder="Add meg a jelszavadat..." class="w-full pl-9 pr-4 py-2.5 rounded-xl bg-cartel-bg border border-cartel-border text-sm text-white placeholder-gray-500 focus:outline-none focus:border-emerald-500 transition-colors">
+                    </div>
+                </div>
+
+                <button type="submit" id="auth-submit-btn" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-sm uppercase tracking-wider transition-all shadow-lg shadow-emerald-500/25 flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-right-to-bracket"></i>
+                    <span id="auth-submit-text">Belépés</span>
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Értesítési sáv (Toast üzenetekhez, alert() helyett) -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Fejléc / Navbar -->
+    <header class="sticky top-0 z-30 bg-[#080b09]/90 backdrop-blur-md border-b border-cartel-border">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col sm:flex-row items-center justify-between py-4 gap-4">
+                
+                <!-- Frakció logó és név -->
+                <div class="flex items-center gap-3.5">
+                    <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-950 to-black border border-emerald-500/40 flex items-center justify-center glow-green shrink-0">
+                        <!-- Egyedi koponya / kartell embléma SVG -->
+                        <svg class="w-7 h-7 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="9" cy="12" r="1.2" fill="currentColor"/>
+                            <circle cx="15" cy="12" r="1.2" fill="currentColor"/>
+                            <path d="M8 20v-2a2 2 0 0 1-2-2v-3a6 6 0 1 1 12 0v3a2 2 0 0 1-2 2v2"/>
+                            <path d="M10 20v-2"/>
+                            <path d="M14 20v-2"/>
+                            <path d="M12 15l-1 1.5h2L12 15z"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-wider text-white uppercase text-glow">
+                                SOMBRAS DA MORTE
+                            </h1>
+                            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                                LOS SANTOS
+                            </span>
+                        </div>
+                        <p class="text-xs sm:text-sm text-emerald-400/80 font-medium tracking-wide">
+                            Fekete Piac & Rendeléskezelő Rendszer
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Jobb oldali vezérlők: Árlista gomb & Admin Mód kapcsoló -->
+                <div class="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+                    <button onclick="toggleCatalogModal()" class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-cartel-card hover:bg-cartel-cardHover text-gray-200 border border-cartel-border text-sm font-medium transition-all">
+                        <i class="fa-solid fa-tags text-emerald-400"></i>
+                        <span>Árlista</span>
+                    </button>
+
+                    <!-- Admin Státusz / Belépés Gomb -->
+                    <button id="admin-toggle-btn" onclick="handleAdminButtonClick()" class="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-sm font-semibold transition-all glow-green">
+                        <i id="admin-btn-icon" class="fa-solid fa-lock"></i>
+                        <span id="admin-btn-text">Admin Belépés</span>
+                    </button>
+
+                    <!-- Kijelentkezés / Fiók váltás a munkamenetből -->
+                    <button onclick="resetCurrentSession()" title="Kijelentkezés / Belépési képernyő" class="inline-flex items-center justify-center p-2.5 rounded-xl bg-cartel-card hover:bg-cartel-cardHover text-gray-300 hover:text-emerald-400 border border-cartel-border text-sm transition-all">
+                        <i class="fa-solid fa-right-from-bracket"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Fő tartalom -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+        <!-- Információs sáv látogatóknak / Admin sáv -->
+        <div id="mode-banner" class="rounded-xl bg-cartel-card border border-cartel-border p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div id="mode-indicator-dot" class="w-3 h-3 rounded-full bg-amber-500 shrink-0 animate-pulse"></div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <p id="mode-title" class="text-sm font-semibold text-white">Publikus Nézet (Csak olvasás)</p>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+                            <i class="fa-solid fa-id-badge text-[10px] text-emerald-400"></i>
+                            <span id="active-session-user">Vendég</span>
+                        </span>
+                    </div>
+                    <p id="mode-desc" class="text-xs text-gray-400 mt-0.5">Itt nyomon követheted a leadott feketepiaci rendelések állapotát. Új rendelést csak a frakció vezetősége rögzíthet.</p>
+                </div>
+            </div>
+            <!-- Csak Admin módban látható gyorsműveletek -->
+            <div id="admin-toolbar" class="hidden flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end pt-2 sm:pt-0 border-t sm:border-t-0 border-cartel-border">
+                <button onclick="openNewOrderModal()" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-sm transition-all shadow-lg shadow-emerald-500/20">
+                    <i class="fa-solid fa-plus"></i>
+                    <span>Új rendelés</span>
+                </button>
+                <button onclick="openRegisteredUsersModal()" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-cartel-bg hover:bg-cartel-cardHover text-emerald-300 border border-emerald-500/30 text-sm font-semibold transition-all" title="Regisztrált felhasználók megtekintése">
+                    <i class="fa-solid fa-users text-emerald-400"></i>
+                    <span>Regisztráltak</span>
+                    <span id="admin-users-badge" class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[11px] font-mono">0</span>
+                </button>
+                <button onclick="openSettingsModal()" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-cartel-bg hover:bg-cartel-cardHover text-gray-300 border border-cartel-border text-sm transition-all" title="PIN kód és mentések kezelése">
+                    <i class="fa-solid fa-gear text-emerald-400"></i>
+                    <span class="hidden md:inline">Beállítások / Mentés</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Statisztikai kártyák -->
+        <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="rounded-xl bg-cartel-card border border-cartel-border p-5 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wider text-gray-400">Készítésre vár</p>
+                    <p id="stat-waiting" class="text-2xl sm:text-3xl font-display font-bold text-amber-400 mt-1">0</p>
+                </div>
+                <div class="w-11 h-11 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
+                    <i class="fa-solid fa-clock-rotate-left text-lg"></i>
+                </div>
+            </div>
+
+            <div class="rounded-xl bg-cartel-card border border-cartel-border p-5 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wider text-gray-400">Kész Rendelések</p>
+                    <p id="stat-done" class="text-2xl sm:text-3xl font-display font-bold text-emerald-400 mt-1">0</p>
+                </div>
+                <div class="w-11 h-11 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+                    <i class="fa-solid fa-check-double text-lg"></i>
+                </div>
+            </div>
+
+            <!-- Bevétel kártya -->
+            <div class="rounded-xl bg-cartel-card border border-cartel-border p-5 flex items-center justify-between">
+                <div>
+                    <p class="text-xs font-medium uppercase tracking-wider text-gray-400">Összesített Bevétel (Kész)</p>
+                    <p id="stat-revenue" class="text-2xl sm:text-3xl font-display font-bold text-emerald-400 mt-1">0$</p>
+                </div>
+                <div class="w-11 h-11 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+                    <i class="fa-solid fa-sack-dollar text-lg"></i>
+                </div>
+            </div>
+        </section>
+
+        <!-- Szűrők és Kereső -->
+        <section class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-cartel-card border border-cartel-border p-4 rounded-xl">
+            <!-- Státusz fülek (Csak Készítésre vár és Kész) -->
+            <div class="flex flex-wrap items-center gap-2" id="status-filters">
+                <button onclick="setFilter('Készítésre vár')" data-filter="Készítésre vár" class="filter-btn active inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-amber-500 text-black shadow-lg shadow-amber-500/20 transition-all">
+                    <i class="fa-solid fa-clock"></i>
+                    <span>Készítésre vár</span>
+                    <span id="filter-count-waiting" class="px-1.5 py-0.5 rounded bg-black/20 text-[10px] font-mono">0</span>
+                </button>
+                <button onclick="setFilter('Kész')" data-filter="Kész" class="filter-btn inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-cartel-bg text-gray-300 hover:text-white border border-cartel-border transition-all">
+                    <i class="fa-solid fa-circle-check"></i>
+                    <span>Kész</span>
+                    <span id="filter-count-done" class="px-1.5 py-0.5 rounded bg-white/5 text-[10px] font-mono">0</span>
+                </button>
+            </div>
+
+            <!-- Kereső mező -->
+            <div class="relative w-full md:w-72">
+                <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-500 text-xs"></i>
+                <input type="text" id="search-input" oninput="renderOrders()" placeholder="Keresés név, tétel vagy ID alapján..." class="w-full pl-9 pr-4 py-2 rounded-lg bg-cartel-bg border border-cartel-border text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-emerald-500 transition-colors">
+            </div>
+        </section>
+
+        <!-- Rendelések Táblázata -->
+        <section class="rounded-2xl bg-cartel-card border border-cartel-border overflow-hidden shadow-xl">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="border-b border-cartel-border bg-[#0b100d] text-[11px] uppercase tracking-wider text-gray-400">
+                            <th class="py-3.5 px-5 font-semibold w-44">Azonosító &amp; Dátum</th>
+                            <th class="py-3.5 px-5 font-semibold w-52">Megrendelő</th>
+                            <th class="py-3.5 px-5 font-semibold">Rendelt Áruk</th>
+                            <th class="py-3.5 px-5 font-semibold text-right w-40">Végösszeg</th>
+                            <th class="py-3.5 px-5 font-semibold w-64">Állapot &amp; Craftolók</th>
+                            <th class="py-3.5 px-5 font-semibold text-right w-44">Visszajelzés / Művelet</th>
+                        </tr>
+                    </thead>
+                    <tbody id="orders-table-body" class="divide-y divide-cartel-border/80 text-sm">
+                        <!-- Dinamikusan generált sorok -->
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Üres állapot üzenet -->
+            <div id="empty-state" class="hidden py-12 px-4 text-center">
+                <div class="w-14 h-14 rounded-full bg-cartel-bg border border-cartel-border flex items-center justify-center mx-auto mb-3 text-gray-500">
+                    <i class="fa-solid fa-ghost text-xl"></i>
+                </div>
+                <h3 class="text-base font-semibold text-gray-300">Nincs megjeleníthető rendelés</h3>
+                <p class="text-xs text-gray-500 mt-1">A szűrési feltételeknek megfelelő tétel nem található a rendszerben.</p>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Lábléc -->
+    <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-gray-500 border-t border-cartel-border/50 mt-8">
+        <p>SOMBRAS DA MORTE &bull; Titkosított Feketepiaci Hálózat &bull; Csak IC használatra (GTA V RP)</p>
+    </footer>
+
+    <!-- ===================================================================== -->
+    <!-- MODÁLIS ABLAKOK -->
+    <!-- ===================================================================== -->
+
+    <!-- 1. ADMIN BELÉPÉS MODÁL -->
+    <div id="admin-login-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="bg-cartel-card border border-emerald-500/40 rounded-2xl max-w-md w-full p-6 shadow-2xl glow-green">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                        <i class="fa-solid fa-shield-halved"></i>
+                    </div>
+                    <h2 class="font-display text-xl font-bold text-white uppercase tracking-wide">Vezetőségi Azonosítás</h2>
+                </div>
+                <button onclick="closeModal('admin-login-modal')" class="text-gray-400 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            
+            <p class="text-xs text-gray-400 mb-4">
+                Add meg az Admin PIN-kódot a rendelések rögzítéséhez, módosításához és az árlista szerkesztéséhez.
+            </p>
+
+            <form onsubmit="submitAdminLogin(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-medium text-gray-300 mb-1.5">Admin PIN-kód</label>
+                    <input type="password" id="admin-pin-input" maxlength="12" placeholder="••••" required class="w-full px-4 py-3 rounded-xl bg-cartel-bg border border-cartel-border text-center text-xl tracking-[0.5em] font-bold text-emerald-400 focus:outline-none focus:border-emerald-500">
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('admin-login-modal')" class="px-4 py-2.5 rounded-xl bg-cartel-bg text-gray-300 hover:text-white border border-cartel-border text-sm font-medium">
+                        Mégse
+                    </button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-sm transition-all">
+                        Feloldás
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. ÚJ RENDELÉS / RENDELÉS SZERKESZTÉSE MODÁL -->
+    <div id="order-form-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-cartel-card border border-emerald-500/30 rounded-2xl max-w-2xl w-full p-6 shadow-2xl my-8">
+            <div class="flex items-center justify-between mb-5 pb-3 border-b border-cartel-border">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                        <i class="fa-solid fa-file-invoice-dollar"></i>
+                    </div>
+                    <div>
+                        <h2 id="order-modal-title" class="font-display text-xl font-bold text-white uppercase tracking-wide">Új Rendelés Rögzítése</h2>
+                        <p class="text-[11px] text-amber-400">Alapértelmezett állapot: Készítésre vár</p>
+                    </div>
+                </div>
+                <button onclick="closeModal('order-form-modal')" class="text-gray-400 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <form id="order-form" onsubmit="saveOrder(event)" class="space-y-4">
+                <input type="hidden" id="edit-order-id">
+
+                <!-- Csak a megrendelő neve -->
+                <div>
+                    <label class="block text-xs font-medium text-gray-300 mb-1.5">Megrendelő Neve *</label>
+                    <input type="text" id="order-customer" required placeholder="pl. Sir-William Orgon" class="w-full px-3.5 py-2.5 rounded-xl bg-cartel-bg border border-cartel-border text-sm text-white focus:outline-none focus:border-emerald-500">
+                </div>
+
+                <!-- Tételek kiválasztása lenyíló menüből -->
+                <div class="p-4 rounded-xl bg-cartel-bg border border-cartel-border space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Rendelt Áruk</label>
+                        <button type="button" onclick="addOrderItemRow()" class="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition-all">
+                            + Új sor hozzáadása
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-12 gap-2 text-[11px] uppercase tracking-wider text-gray-500 px-1">
+                        <div class="col-span-6">Áru kiválasztása</div>
+                        <div class="col-span-2 text-center">Mennyiség</div>
+                        <div class="col-span-3">Egységár ($)</div>
+                        <div class="col-span-1"></div>
+                    </div>
+
+                    <!-- Dinamikus tétel sorok konténere -->
+                    <div id="order-items-container" class="space-y-2.5 max-h-72 overflow-visible pr-1">
+                        <!-- Sorok ide kerülnek JS-ből -->
+                    </div>
+
+                    <div class="flex items-center justify-between pt-3 border-t border-cartel-border">
+                        <span class="text-xs text-gray-400">Automatikus végösszeg:</span>
+                        <span id="order-form-total" class="font-display text-2xl font-bold text-emerald-400">0$</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2.5 pt-2">
+                    <button type="button" onclick="closeModal('order-form-modal')" class="px-4 py-2.5 rounded-xl bg-cartel-bg text-gray-300 hover:text-white border border-cartel-border text-sm font-medium">
+                        Mégse
+                    </button>
+                    <button type="submit" class="px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-sm transition-all shadow-lg shadow-emerald-500/20">
+                        Rendelés Kiírása
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 3. ÁRLISTA / KATALÓGUS MODÁL (Publikus nézetben olvasható, Admin módban szerkeszthető) -->
+    <div id="catalog-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-cartel-card border border-cartel-border rounded-2xl max-w-2xl w-full p-6 shadow-2xl my-8">
+            <div class="flex items-center justify-between mb-4 pb-3 border-b border-cartel-border">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                        <i class="fa-solid fa-gun"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-display text-xl font-bold text-white uppercase tracking-wide">Sombras Árlista</h2>
+                        <p class="text-xs text-gray-400">Hivatalos feketepiaci árjegyzék</p>
+                    </div>
+                </div>
+                <button onclick="closeModal('catalog-modal')" class="text-gray-400 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Admin: Új termék hozzáadása vagy meglévő szerkesztése az árlistában -->
+            <form id="add-catalog-form" onsubmit="saveCatalogItem(event)" class="hidden mb-4 p-3.5 rounded-xl bg-cartel-bg border border-emerald-500/30 space-y-2.5">
+                <input type="hidden" id="edit-cat-id">
+                <div class="flex items-center justify-between">
+                    <span id="cat-form-title" class="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">Új áru felvétele</span>
+                    <button type="button" id="cancel-cat-edit-btn" onclick="resetCatalogForm()" class="hidden text-[11px] text-gray-400 hover:text-white underline">
+                        Szerkesztés megszakítása
+                    </button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                    <input type="text" id="cat-item-name" required placeholder="Áru neve (pl. Deagle Tactical)" class="sm:col-span-5 px-3 py-2 rounded-lg bg-cartel-card border border-cartel-border text-xs text-white focus:outline-none focus:border-emerald-500">
+                    <input type="number" id="cat-item-min" required min="1" placeholder="Min. ár ($)" class="sm:col-span-3 px-3 py-2 rounded-lg bg-cartel-card border border-cartel-border text-xs text-white focus:outline-none focus:border-emerald-500">
+                    <input type="number" id="cat-item-max" required min="1" placeholder="Max. ár ($)" class="sm:col-span-4 px-3 py-2 rounded-lg bg-cartel-card border border-cartel-border text-xs text-white focus:outline-none focus:border-emerald-500">
+                </div>
+                <div class="flex gap-2">
+                    <input type="text" id="cat-item-note" placeholder="Opcionális megjegyzés (pl. Kedvezményesen SZÖVETSÉGESNEK 6.000$)" class="flex-1 px-3 py-2 rounded-lg bg-cartel-card border border-cartel-border text-xs text-white focus:outline-none focus:border-emerald-500">
+                    <button type="submit" id="cat-submit-btn" class="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs transition-all shrink-0">
+                        + Felvesz
+                    </button>
+                </div>
+            </form>
+
+            <!-- Árlista táblázat -->
+            <div class="max-h-80 overflow-y-auto rounded-xl border border-cartel-border">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-cartel-bg border-b border-cartel-border text-xs uppercase text-gray-400">
+                            <th class="py-2.5 px-4">Áru Megnevezése</th>
+                            <th class="py-2.5 px-4 text-right">Árkategória</th>
+                            <th id="catalog-admin-col" class="hidden py-2.5 px-3 text-right">Műveletek</th>
+                        </tr>
+                    </thead>
+                    <tbody id="catalog-table-body" class="divide-y divide-cartel-border text-sm">
+                        <!-- JS tölti fel -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="mt-4 flex justify-end">
+                <button onclick="closeModal('catalog-modal')" class="px-5 py-2 rounded-xl bg-cartel-bg hover:bg-cartel-cardHover text-gray-200 border border-cartel-border text-sm font-medium">
+                    Bezárás
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. BEÁLLÍTÁSOK & MENTÉS MODÁL (Csak Admin) -->
+    <div id="settings-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="bg-cartel-card border border-cartel-border rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
+            <div class="flex items-center justify-between pb-3 border-b border-cartel-border">
+                <h2 class="font-display text-xl font-bold text-white uppercase tracking-wide">Rendszer Beállítások</h2>
+                <button onclick="closeModal('settings-modal')" class="text-gray-400 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- PIN kód módosítása -->
+            <form onsubmit="changeAdminPin(event)" class="space-y-3">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-emerald-400">Admin PIN-kód módosítása</label>
+                <div class="flex gap-2">
+                    <input type="text" id="new-pin-input" minlength="4" maxlength="12" required placeholder="Új PIN (min. 4 karakter)" class="flex-1 px-3.5 py-2 rounded-xl bg-cartel-bg border border-cartel-border text-sm text-white focus:outline-none focus:border-emerald-500">
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs">
+                        Mentés
+                    </button>
+                </div>
+            </form>
+
+            <!-- Adatok exportálása / importálása (JSON) -->
+            <div class="pt-4 border-t border-cartel-border space-y-3">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-emerald-400">Adatmentés & Megosztás (JSON)</label>
+                <p class="text-xs text-gray-400">Exportáld a rendeléseket fájlba biztonsági mentéshez, vagy tölts vissza egy korábbi mentést.</p>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button type="button" onclick="exportData()" class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-cartel-bg hover:bg-cartel-cardHover text-emerald-400 border border-emerald-500/30 text-xs font-semibold">
+                        <i class="fa-solid fa-download"></i>
+                        <span>Exportálás</span>
+                    </button>
+                    <label class="flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-cartel-bg hover:bg-cartel-cardHover text-gray-200 border border-cartel-border text-xs font-semibold cursor-pointer">
+                        <i class="fa-solid fa-upload"></i>
+                        <span>Importálás</span>
+                        <input type="file" accept=".json" onchange="importData(event)" class="hidden">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Kész rendelések gyors törlése -->
+            <div class="pt-4 border-t border-cartel-border space-y-2.5">
+                <label class="block text-xs font-semibold uppercase tracking-wider text-red-400">Veszélyzóna</label>
+                <button type="button" onclick="clearCompletedOrders()" class="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-xs font-semibold transition-colors">
+                    <i class="fa-solid fa-broom"></i>
+                    <span>Összes "Kész" rendelés törlése</span>
+                </button>
+            </div>
+
+            <div class="pt-3 border-t border-cartel-border flex justify-end">
+                <button onclick="closeModal('settings-modal')" class="px-4 py-2 rounded-xl bg-cartel-bg text-gray-300 hover:text-white border border-cartel-border text-sm">
+                    Bezárás
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. MEGERŐSÍTŐ MODÁL TÖRLÉSHEZ (confirm() helyett) -->
+    <div id="confirm-delete-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="bg-cartel-card border border-red-500/40 rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+            <div class="flex items-center gap-3 text-red-400 mb-3">
+                <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+                <h3 class="font-display text-lg font-bold uppercase">Rendelés törlése</h3>
+            </div>
+            <p class="text-xs text-gray-300 mb-5">Biztosan véglegesen törölni szeretnéd ezt a rendelést a nyilvántartásból? Ez a művelet nem vonható vissza.</p>
+            <div class="flex justify-end gap-2">
+                <button onclick="closeModal('confirm-delete-modal')" class="px-4 py-2 rounded-xl bg-cartel-bg text-gray-300 border border-cartel-border text-xs font-medium">
+                    Mégse
+                </button>
+                <button id="confirm-delete-btn" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs">
+                    Igen, törlöm
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. REGISZTRÁLT TAGOK MODÁL (Csak Admin) -->
+    <div id="registered-users-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto">
+        <div class="bg-cartel-card border border-emerald-500/35 rounded-2xl max-w-2xl w-full p-6 shadow-2xl my-8 space-y-4">
+            <div class="flex items-center justify-between pb-3 border-b border-cartel-border">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                        <i class="fa-solid fa-users-gear"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-display text-xl font-bold text-white uppercase tracking-wide">Regisztrált Tagok</h2>
+                        <p class="text-xs text-gray-400">Elmentett fiókok (név, jelszó) és aktuális bejelentkezési státusz</p>
+                    </div>
+                </div>
+                <button onclick="closeModal('registered-users-modal')" class="text-gray-400 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-400">
+                <span>Összes regisztrált tag: <strong id="users-total-count" class="text-emerald-400 font-mono">0</strong></span>
+                <div class="flex items-center gap-3">
+                    <span>Jelenleg belépve: <strong id="users-logged-in-count" class="text-emerald-300 font-mono">0</strong></span>
+                    <button type="button" onclick="toggleAllStoredPasswords()" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-cartel-bg hover:bg-cartel-cardHover text-gray-200 border border-cartel-border text-[11px] font-semibold transition-colors">
+                        <i id="toggle-all-pw-icon" class="fa-solid fa-eye text-emerald-400"></i>
+                        <span id="toggle-all-pw-text">Jelszavak mutatása</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="max-h-80 overflow-y-auto rounded-xl border border-cartel-border">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-cartel-bg border-b border-cartel-border text-[11px] uppercase tracking-wider text-gray-400">
+                            <th class="py-2.5 px-4">Név</th>
+                            <th class="py-2.5 px-4">Jelszó</th>
+                            <th class="py-2.5 px-4">Státusz</th>
+                            <th class="py-2.5 px-4 text-right">Művelet</th>
+                        </tr>
+                    </thead>
+                    <tbody id="registered-users-tbody" class="divide-y divide-cartel-border text-sm">
+                        <!-- JS tölti fel -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="pt-2 flex justify-end">
+                <button onclick="closeModal('registered-users-modal')" class="px-5 py-2 rounded-xl bg-cartel-bg hover:bg-cartel-cardHover text-gray-200 border border-cartel-border text-sm font-medium">
+                    Bezárás
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase Realtime Database (compat SDK) -->
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+    <!-- JAVASCRIPT LOGIKA -->
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyDivDWWwetslJ5VF-_kPF9I AHTgQAS_2Tc".replace(" ", ""),
+            authDomain: "sombrasrendeles.firebaseapp.com",
+            databaseURL: "https://sombrasrendeles-default-rtdb.firebaseio.com/",
+            projectId: "sombrasrendeles",
+            storageBucket: "sombrasrendeles.firebasestorage.app",
+            messagingSenderId: "382659555962",
+            appId: "1:382659555962:web:b72af192f9619577e801c3",
+            measurementId: "G-KFTCZDV4SR"
+        };
+        let firebaseDatabase = null;
+        let firebaseReady = false;
+        let applyingRemoteData = false;
+        let applyingRemoteUsers = false;
+        try {
+            if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+            firebaseDatabase = firebase.database();
+            firebaseReady = true;
+        } catch (firebaseError) {
+            console.error('Firebase inicializálási hiba:', firebaseError);
+        }
+        // --- ALAPÉRTELMEZETT ADATOK ÉS ÁLLAPOT ---
+        const STORAGE_KEYS = {
+            ORDERS: 'sombras_rp_orders_v2',
+            CATALOG: 'sombras_rp_catalog_v2',
+            PIN: 'sdm_rp_admin_pin_v1',
+            USERS: 'sombras_rp_registered_users_v1',
+            LOGGED_IN_USERS: 'sombras_rp_logged_in_users_v1'
+        };
+
+        let isAdmin = false;
+        let currentFilter = 'Készítésre vár';
+        let orderToDeleteId = null;
+        let activeSessionUser = { name: '', password: '' };
+        let authGateMode = 'login';
+        let registeredUsers = [];
+        let loggedInUserNames = [];
+        let showAllPasswordsInAdmin = false;
+
+        // A kép szerinti pontos Sombras Árlista
+        const defaultCatalog = [
+            { id: 'cat-1', name: 'Deagle Tactical', minPrice: 800000, maxPrice: 1000000, note: '' },
+            { id: 'cat-2', name: 'M13 Faith', minPrice: 800000, maxPrice: 1000000, note: '' },
+            { id: 'cat-3', name: 'AK Evidence', minPrice: 1300000, maxPrice: 1600000, note: '' },
+            { id: 'cat-4', name: 'Gold Dragon', minPrice: 1300000, maxPrice: 1600000, note: '' },
+            { id: 'cat-5', name: 'Heavy Rifle', minPrice: 500000, maxPrice: 800000, note: '' },
+            { id: 'cat-6', name: 'Gumicuki', minPrice: 7000, maxPrice: 8000, note: 'Kedvezményesen SZÖVETSÉGESNEK 6.000$' }
+        ];
+
+        // Kezdő minta rendelések az új rendszer szerint
+        const defaultOrders = [
+            {
+                id: 'SDM-102',
+                date: '2026-12-09 15:10',
+                customer: 'Carlos Mendez',
+                status: 'Készítésre vár',
+                crafters: ['Diego Ramirez'],
+                items: [
+                    { name: 'Deagle Tactical', qty: 2, price: 850000 },
+                    { name: 'Gumicuki', qty: 50, price: 6000 }
+                ]
+            },
+            {
+                id: 'SDM-101',
+                date: '2026-12-08 21:30',
+                customer: 'Mateo Silva',
+                status: 'Kész',
+                crafters: ['Sir-William Orgon'],
+                items: [
+                    { name: 'AK Evidence', qty: 1, price: 1400000 }
+                ]
+            }
+        ];
+
+        let orders = [];
+        let catalog = [];
+
+        // --- INICIALIZÁLÁS ---
+        window.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            setupRealtimeSync();
+            updateUIForMode();
+            renderAll();
+            // Ha már van regisztrált fiók, Belépés képernyő nyílik; ha még nincs, Regisztráció
+            const defaultMode = registeredUsers.length > 0 ? 'login' : 'register';
+            openSessionGate(defaultMode);
+        });
+
+        function setAuthGateMode(mode) {
+            authGateMode = mode;
+            const titleEl = document.getElementById('auth-gate-title');
+            const descEl = document.getElementById('auth-gate-desc');
+            const submitTextEl = document.getElementById('auth-submit-text');
+            const tabLogin = document.getElementById('auth-tab-login');
+            const tabRegister = document.getElementById('auth-tab-register');
+            const passInput = document.getElementById('auth-password-input');
+
+            if (mode === 'register') {
+                titleEl.textContent = 'Regisztráció';
+                descEl.textContent = 'Hozz létre egy fiókot névvel és jelszóval. Legközelebb már csak belépned kell, craftoláskor pedig ez a név jelenik meg.';
+                submitTextEl.textContent = 'Regisztráció és Belépés';
+                passInput.setAttribute('autocomplete', 'new-password');
+                tabRegister.className = 'py-2 rounded-lg text-xs font-bold uppercase tracking-wider bg-emerald-500 text-black transition-all';
+                tabLogin.className = 'py-2 rounded-lg text-xs font-semibold uppercase tracking-wider text-gray-400 hover:text-white transition-all';
+            } else {
+                titleEl.textContent = 'Belépés';
+                descEl.textContent = 'Lépj be a regisztrált neveddel és jelszavaddal. Craftoláskor automatikusan ez a név kerül kiírásra.';
+                submitTextEl.textContent = 'Belépés';
+                passInput.setAttribute('autocomplete', 'current-password');
+                tabLogin.className = 'py-2 rounded-lg text-xs font-bold uppercase tracking-wider bg-emerald-500 text-black transition-all';
+                tabRegister.className = 'py-2 rounded-lg text-xs font-semibold uppercase tracking-wider text-gray-400 hover:text-white transition-all';
+            }
+        }
+
+        function openSessionGate(mode = null) {
+            if (activeSessionUser.name) {
+                markUserLoggedOut(activeSessionUser.name);
+            }
+            activeSessionUser = { name: '', password: '' };
+            const label = document.getElementById('active-session-user');
+            if (label) label.textContent = 'Vendég';
+
+            const gate = document.getElementById('session-auth-gate');
+            const nameInput = document.getElementById('auth-username-input');
+            const passInput = document.getElementById('auth-password-input');
+            if (nameInput) nameInput.value = '';
+            if (passInput) passInput.value = '';
+
+            const targetMode = mode || (registeredUsers.length > 0 ? 'login' : 'register');
+            setAuthGateMode(targetMode);
+
+            if (gate) {
+                gate.classList.remove('hidden');
+                gate.classList.add('flex');
+            }
+            renderOrders();
+            updateRegisteredUsersBadge();
+            setTimeout(() => nameInput && nameInput.focus(), 100);
+        }
+
+        function submitSessionAuth(e) {
+            e.preventDefault();
+            const nameInput = document.getElementById('auth-username-input');
+            const passInput = document.getElementById('auth-password-input');
+            const name = nameInput.value.trim();
+            const password = passInput.value;
+
+            if (!name || password.length < 3) {
+                showToast('Add meg a nevedet és egy legalább 3 karakteres jelszót!', 'error');
+                return;
+            }
+
+            if (authGateMode === 'register') {
+                const exists = registeredUsers.some(u => u.name.toLowerCase() === name.toLowerCase());
+                if (exists) {
+                    showToast('Ez a név már regisztrálva van! Válaszd a Belépés fület.', 'error');
+                    setAuthGateMode('login');
+                    passInput.value = '';
+                    passInput.focus();
+                    return;
+                }
+
+                const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+                registeredUsers.push({
+                    name,
+                    password,
+                    registeredAt: nowStr
+                });
+                saveUsersData();
+                markUserLoggedIn(name);
+
+                activeSessionUser = { name, password };
+                completeSessionEnter(`Sikeres regisztráció és belépés: ${name}!`);
+            } else {
+                const matchedUser = registeredUsers.find(
+                    u => u.name.toLowerCase() === name.toLowerCase() && u.password === password
+                );
+
+                if (!matchedUser) {
+                    showToast('Hibás név vagy jelszó! Ha még nem regisztráltál, válts a Regisztráció fülre.', 'error');
+                    return;
+                }
+
+                markUserLoggedIn(matchedUser.name);
+                activeSessionUser = { name: matchedUser.name, password: matchedUser.password };
+                completeSessionEnter(`Sikeres belépés: ${matchedUser.name}! Craftoláskor a neved jelenik meg.`);
+            }
+        }
+
+        function completeSessionEnter(toastMsg) {
+            const label = document.getElementById('active-session-user');
+            if (label) label.textContent = activeSessionUser.name;
+
+            const gate = document.getElementById('session-auth-gate');
+            if (gate) {
+                gate.classList.add('hidden');
+                gate.classList.remove('flex');
+            }
+
+            renderOrders();
+            updateRegisteredUsersBadge();
+            showToast(toastMsg, 'success');
+        }
+
+        function markUserLoggedIn(username) {
+            if (!username) return;
+            if (!loggedInUserNames.some(n => n.toLowerCase() === username.toLowerCase())) {
+                loggedInUserNames.push(username);
+                saveUsersData();
+            }
+        }
+
+        function markUserLoggedOut(username) {
+            if (!username) return;
+            loggedInUserNames = loggedInUserNames.filter(n => n.toLowerCase() !== username.toLowerCase());
+            saveUsersData();
+        }
+
+        function resetCurrentSession() {
+            isAdmin = false;
+            updateUIForMode();
+            renderAll();
+            openSessionGate(registeredUsers.length > 0 ? 'login' : 'register');
+            showToast('Kijelentkeztél. Lépj be a munkamenet folytatásához.', 'info');
+        }
+
+        // Kattintás kívülre bezárja a nyitott egyedi áruválasztó menüket
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.custom-item-dropdown')) {
+                closeAllCustomDropdowns();
+            }
+        });
+
+        function closeAllCustomDropdowns() {
+            document.querySelectorAll('.custom-dropdown-menu').forEach(menu => {
+                menu.classList.add('hidden');
+            });
+            document.querySelectorAll('.custom-dropdown-chevron').forEach(icon => {
+                icon.classList.remove('rotate-180');
+            });
+        }
+
+        function loadData() {
+            try {
+                const savedOrders = localStorage.getItem(STORAGE_KEYS.ORDERS);
+                orders = savedOrders ? JSON.parse(savedOrders) : [...defaultOrders];
+
+                const savedCatalog = localStorage.getItem(STORAGE_KEYS.CATALOG);
+                catalog = savedCatalog ? JSON.parse(savedCatalog) : [...defaultCatalog];
+
+                const savedUsers = localStorage.getItem(STORAGE_KEYS.USERS);
+                registeredUsers = savedUsers ? JSON.parse(savedUsers) : [];
+
+                const savedLoggedIn = localStorage.getItem(STORAGE_KEYS.LOGGED_IN_USERS);
+                loggedInUserNames = savedLoggedIn ? JSON.parse(savedLoggedIn) : [];
+
+                if (!localStorage.getItem(STORAGE_KEYS.PIN)) {
+                    localStorage.setItem(STORAGE_KEYS.PIN, '1312');
+                }
+            } catch (e) {
+                console.error('Hiba az adatok betöltésekor:', e);
+                orders = [...defaultOrders];
+                catalog = [...defaultCatalog];
+                registeredUsers = [];
+                loggedInUserNames = [];
+            }
+        }
+
+        function saveData() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
+                localStorage.setItem(STORAGE_KEYS.CATALOG, JSON.stringify(catalog));
+                if (firebaseReady && !applyingRemoteData) {
+                    firebaseDatabase.ref('shared/orders').set(orders).catch(err => {
+                        console.error('Rendelések Firebase mentési hiba:', err);
+                        showToast('A közös adatbázisba mentés nem sikerült. Ellenőrizd a Firebase szabályokat és a kapcsolatot!', 'error');
+                    });
+                    firebaseDatabase.ref('shared/catalog').set(catalog).catch(err => {
+                        console.error('Árlista Firebase mentési hiba:', err);
+                        showToast('Az árlista közös mentése nem sikerült. Ellenőrizd a Firebase szabályokat!', 'error');
+                    });
+                }
+            } catch (e) {
+                showToast('Hiba történt a mentés során!', 'error');
+            }
+        }
+
+        function setupRealtimeSync() {
+            if (!firebaseReady) {
+                showToast('Firebase nem érhető el; az oldal csak ezen a böngészőn tárol.', 'error');
+                return;
+            }
+            const syncCollection = (key, applyValue, fallbackValue) => {
+                const ref = firebaseDatabase.ref(`shared/${key}`);
+                ref.on('value', snapshot => {
+                    const value = snapshot.val();
+                    if (value === null) {
+                        // Csak az első kliens tölti fel az alapadatot, ha a közös adat még üres.
+                        ref.transaction(current => current === null ? fallbackValue : current);
+                        return;
+                    }
+                    applyingRemoteData = true;
+                    try {
+                        applyValue(Array.isArray(value) ? value : Object.values(value));
+                        localStorage.setItem(key === 'orders' ? STORAGE_KEYS.ORDERS : STORAGE_KEYS.CATALOG, JSON.stringify(key === 'orders' ? orders : catalog));
+                        renderAll();
+                    } finally {
+                        applyingRemoteData = false;
+                    }
+                }, error => {
+                    console.error(`Firebase ${key} olvasási hiba:`, error);
+                    showToast('Nem sikerült a közös adatok betöltése. Ellenőrizd a Firebase adatbázis-szabályokat.', 'error');
+                });
+            };
+            syncCollection('orders', value => { orders = value; }, [...defaultOrders]);
+            syncCollection('catalog', value => { catalog = value; }, [...defaultCatalog]);
+
+            // Egyszeri, új verziójú fióklista-nullázás.
+            // Fontos: a Realtime Database az üres tömböt nullként tárolja,
+            // ezért a régi csomópontot remove()-val töröljük. Az üres listát
+            // a kliens null értéknél állítja be; nem írunk vissza üres tömböt.
+            const usersRef = firebaseDatabase.ref('shared/registeredUsers');
+            const usersResetMarkerRef = firebaseDatabase.ref('shared/registeredUsersReset_20261210_v4');
+
+            const applyEmptyUsersLocally = () => {
+                applyingRemoteUsers = true;
+                registeredUsers = [];
+                loggedInUserNames = [];
+                localStorage.setItem(STORAGE_KEYS.USERS, '[]');
+                localStorage.setItem(STORAGE_KEYS.LOGGED_IN_USERS, '[]');
+                updateRegisteredUsersBadge();
+                renderRegisteredUsersTable();
+                if (!activeSessionUser.name && document.getElementById('session-auth-gate')?.classList.contains('flex')) {
+                    setAuthGateMode('register');
+                }
+                applyingRemoteUsers = false;
+            };
+
+            usersResetMarkerRef.once('value')
+                .then(markerSnapshot => {
+                    if (markerSnapshot.exists()) return false;
+                    return usersRef.remove().then(() => usersResetMarkerRef.set(true)).then(() => true);
+                })
+                .then(wasReset => {
+                    if (wasReset) {
+                        applyEmptyUsersLocally();
+                        showToast('A korábban regisztrált felhasználók törölve lettek.', 'success');
+                    }
+
+                    usersRef.on('value', snapshot => {
+                        const value = snapshot.val();
+                        applyingRemoteUsers = true;
+                        try {
+                            registeredUsers = value === null
+                                ? []
+                                : (Array.isArray(value) ? value : Object.values(value));
+                            localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(registeredUsers));
+                            if (value === null) localStorage.setItem(STORAGE_KEYS.LOGGED_IN_USERS, '[]');
+                            updateRegisteredUsersBadge();
+                            renderRegisteredUsersTable();
+                            if (!activeSessionUser.name && document.getElementById('session-auth-gate')?.classList.contains('flex')) {
+                                setAuthGateMode(registeredUsers.length > 0 ? 'login' : 'register');
+                            }
+                        } finally {
+                            applyingRemoteUsers = false;
+                        }
+                    }, error => {
+                        console.error('Regisztrált felhasználók Firebase olvasási hiba:', error);
+                        showToast('A közös felhasználólista nem olvasható. Firebase szabályhiba lehet.', 'error');
+                    });
+                })
+                .catch(error => {
+                    console.error('Regisztrált felhasználók nullázási hiba:', error);
+                    showToast('A törlés nem sikerült: ' + (error.message || error.code || 'ismeretlen Firebase-hiba'), 'error');
+                });
+        }
+
+        function saveUsersData() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(registeredUsers));
+                localStorage.setItem(STORAGE_KEYS.LOGGED_IN_USERS, JSON.stringify(loggedInUserNames));
+                updateRegisteredUsersBadge();
+                if (firebaseReady && !applyingRemoteUsers) {
+                    firebaseDatabase.ref('shared/registeredUsers').set(registeredUsers).catch(err => {
+                        console.error('Regisztrált felhasználók Firebase mentési hiba:', err);
+                        showToast('A regisztrált felhasználók közös mentése nem sikerült. Ellenőrizd a Firebase adatbázis-szabályokat!', 'error');
+                    });
+                }
+                renderRegisteredUsersTable();
+            } catch (e) {
+                showToast('Hiba történt a felhasználói adatok mentésekor!', 'error');
+            }
+        }
+
+        function updateRegisteredUsersBadge() {
+            const badge = document.getElementById('admin-users-badge');
+            if (badge) {
+                badge.textContent = registeredUsers.length;
+            }
+        }
+
+        // --- REGISZTRÁLT TAGOK ADMIN NÉZETE ---
+        function openRegisteredUsersModal() {
+            if (!isAdmin) return;
+            showAllPasswordsInAdmin = false;
+            syncToggleAllPasswordsUI();
+            renderRegisteredUsersTable();
+            openModal('registered-users-modal');
+        }
+
+        function toggleAllStoredPasswords() {
+            showAllPasswordsInAdmin = !showAllPasswordsInAdmin;
+            syncToggleAllPasswordsUI();
+            renderRegisteredUsersTable();
+        }
+
+        function syncToggleAllPasswordsUI() {
+            const icon = document.getElementById('toggle-all-pw-icon');
+            const text = document.getElementById('toggle-all-pw-text');
+            if (!icon || !text) return;
+
+            if (showAllPasswordsInAdmin) {
+                icon.className = 'fa-solid fa-eye-slash text-amber-400';
+                text.textContent = 'Jelszavak elrejtése';
+            } else {
+                icon.className = 'fa-solid fa-eye text-emerald-400';
+                text.textContent = 'Jelszavak mutatása';
+            }
+        }
+
+        function renderRegisteredUsersTable() {
+            const tbody = document.getElementById('registered-users-tbody');
+            const totalEl = document.getElementById('users-total-count');
+            const loggedInEl = document.getElementById('users-logged-in-count');
+            if (!tbody) return;
+
+            const activeLoggedIn = registeredUsers.filter(u =>
+                loggedInUserNames.some(n => n.toLowerCase() === u.name.toLowerCase()) ||
+                (activeSessionUser.name && activeSessionUser.name.toLowerCase() === u.name.toLowerCase())
+            );
+
+            if (totalEl) totalEl.textContent = registeredUsers.length;
+            if (loggedInEl) loggedInEl.textContent = activeLoggedIn.length;
+
+            tbody.innerHTML = '';
+
+            if (registeredUsers.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="4" class="py-8 px-4 text-center text-xs text-gray-500">
+                            Még nincs regisztrált felhasználó a rendszerben.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            registeredUsers.forEach((user, idx) => {
+                const isLoggedIn =
+                    loggedInUserNames.some(n => n.toLowerCase() === user.name.toLowerCase()) ||
+                    (activeSessionUser.name && activeSessionUser.name.toLowerCase() === user.name.toLowerCase());
+
+                const statusHTML = isLoggedIn
+                    ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/35">
+                           <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                           <span>Bejelentkezve</span>
+                       </span>`
+                    : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-cartel-bg text-gray-400 border border-cartel-border">
+                           <span class="w-1.5 h-1.5 rounded-full bg-gray-500"></span>
+                           <span>Kijelentkezve</span>
+                       </span>`;
+
+                const maskedPw = '•'.repeat(Math.max(4, String(user.password || '').length));
+                const pwDisplay = showAllPasswordsInAdmin ? escapeHTML(user.password) : maskedPw;
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-cartel-cardHover/50';
+                tr.innerHTML = `
+                    <td class="py-3 px-4 align-middle">
+                        <div class="font-semibold text-white">${escapeHTML(user.name)}</div>
+                        <div class="text-[11px] text-gray-500">${escapeHTML(user.registeredAt || '')}</div>
+                    </td>
+                    <td class="py-3 px-4 align-middle font-mono text-xs text-emerald-300">
+                        <span id="user-pw-${idx}">${pwDisplay}</span>
+                    </td>
+                    <td class="py-3 px-4 align-middle whitespace-nowrap">
+                        ${statusHTML}
+                    </td>
+                    <td class="py-3 px-4 align-middle text-right whitespace-nowrap">
+                        <button type="button" onclick="toggleSingleUserPassword(${idx})" class="p-1.5 rounded-lg bg-cartel-bg hover:bg-emerald-500/15 text-gray-400 hover:text-emerald-400 border border-cartel-border text-xs transition-colors" title="Jelszó megjelenítése / elrejtése">
+                            <i class="fa-solid fa-eye"></i>
+                        </button>
+                        <button type="button" onclick="deleteRegisteredUser(${idx})" class="p-1.5 ml-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/30 text-xs transition-colors" title="Felhasználó törlése">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function deleteRegisteredUser(idx) {
+            if (!isAdmin) {
+                showToast('Felhasználót csak admin törölhet.', 'error');
+                return;
+            }
+            const user = registeredUsers[idx];
+            if (!user) return;
+            if (!confirm(`Biztosan törlöd a(z) „${user.name}” felhasználót? Ez a művelet nem vonható vissza.`)) return;
+
+            const deletedName = String(user.name || '').toLowerCase();
+            registeredUsers.splice(idx, 1);
+            loggedInUserNames = loggedInUserNames.filter(name => String(name).toLowerCase() !== deletedName);
+            if (String(activeSessionUser.name || '').toLowerCase() === deletedName) {
+                activeSessionUser = { name: '', password: '' };
+                const label = document.getElementById('active-session-user');
+                if (label) label.textContent = 'Vendég';
+            }
+            saveUsersData();
+            renderRegisteredUsersTable();
+            showToast(`A(z) ${user.name} felhasználó törölve.`, 'success');
+        }
+
+        function toggleSingleUserPassword(idx) {
+            const user = registeredUsers[idx];
+            const el = document.getElementById(`user-pw-${idx}`);
+            if (!user || !el) return;
+
+            const maskedPw = '•'.repeat(Math.max(4, String(user.password || '').length));
+            if (el.textContent === maskedPw) {
+                el.textContent = user.password;
+            } else {
+                el.textContent = maskedPw;
+            }
+        }
+
+        // --- PÉNZ FORMÁZÁS (magyar ezres elválasztó ponttal, végén $-ral, mint az árlistán) ---
+        function formatNumberHu(amount) {
+            return Math.round(Number(amount || 0))
+                .toString()
+                .replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+
+        function formatMoney(amount) {
+            return formatNumberHu(amount) + '$';
+        }
+
+        function formatPriceRange(item) {
+            if (item.minPrice === item.maxPrice) {
+                return formatMoney(item.minPrice);
+            }
+            return `${formatNumberHu(item.minPrice)}-${formatNumberHu(item.maxPrice)}$`;
+        }
+
+        // --- RENDERELÉS ÉS STATISZTIKA ---
+        function renderAll() {
+            updateStats();
+            renderOrders();
+            renderCatalog();
+        }
+
+        function updateStats() {
+            const waitingCount = orders.filter(o => o.status === 'Készítésre vár').length;
+            const doneCount = orders.filter(o => o.status === 'Kész').length;
+
+            const revenue = orders
+                .filter(o => o.status === 'Kész')
+                .reduce((sum, order) => {
+                    const orderTotal = order.items.reduce((itemSum, item) => itemSum + (item.qty * item.price), 0);
+                    return sum + orderTotal;
+                }, 0);
+
+            document.getElementById('stat-waiting').textContent = waitingCount;
+            document.getElementById('stat-done').textContent = doneCount;
+            document.getElementById('stat-revenue').textContent = formatMoney(revenue);
+
+            document.getElementById('filter-count-waiting').textContent = waitingCount;
+            document.getElementById('filter-count-done').textContent = doneCount;
+        }
+
+        function setFilter(filter) {
+            currentFilter = filter;
+
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                const isActive = btn.dataset.filter === filter;
+                if (isActive) {
+                    if (filter === 'Készítésre vár') {
+                        btn.className = 'filter-btn active inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-amber-500 text-black shadow-lg shadow-amber-500/20 transition-all';
+                    } else {
+                        btn.className = 'filter-btn active inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-emerald-500 text-black shadow-lg shadow-emerald-500/20 transition-all';
+                    }
+                } else {
+                    btn.className = 'filter-btn inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-cartel-bg text-gray-300 hover:text-white border border-cartel-border transition-all';
+                }
+            });
+
+            renderOrders();
+        }
+
+        function getStatusBadgeHTML(order) {
+            const crafters = Array.isArray(order.crafters) ? order.crafters : [];
+            const isWaiting = order.status === 'Készítésre vár';
+            const isCraftedSignal = Boolean(order.craftedByUser);
+
+            // 1. Felső sáv: tiszta státuszjelvény
+            const statusBadge = !isWaiting
+                ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/35 w-fit">
+                       <i class="fa-solid fa-circle-check text-[10px]"></i>
+                       <span>Kész</span>
+                   </span>`
+                : isCraftedSignal
+                    ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/50 w-fit shadow-sm shadow-emerald-500/15">
+                           <i class="fa-solid fa-check-double text-[10px] text-emerald-400"></i>
+                           <span>Lecraftolva</span>
+                       </span>`
+                    : crafters.length > 0
+                        ? `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 w-fit">
+                               <i class="fa-solid fa-hammer text-[10px]"></i>
+                               <span>Craftolás alatt</span>
+                           </span>`
+                        : `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/35 w-fit">
+                               <i class="fa-solid fa-clock text-[10px]"></i>
+                               <span>Készítésre vár</span>
+                           </span>`;
+
+            // 2. Alsó sáv: craftoló nevek + csatlakozás / lecraftolva gombok egy átlátható sorban
+            let craftRowHTML = '';
+            if (isWaiting) {
+                if (isCraftedSignal) {
+                    craftRowHTML = `
+                        <div class="mt-2 pt-2 border-t border-cartel-border/70 flex items-center gap-1.5 text-[11px] text-emerald-300/90 font-medium">
+                            <i class="fa-solid fa-lock text-[10px] text-emerald-400"></i>
+                            <span>Lecraftolva – csatlakozás lezárva</span>
+                        </div>
+                    `;
+                } else {
+                    const crafterChips = crafters.map(name => {
+                        const isSelf = name.toLowerCase() === (activeSessionUser.name || '').trim().toLowerCase();
+                        const canRemove = isSelf || isAdmin;
+                        return `
+                        <span class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-cartel-card border border-emerald-500/30 text-[11px] font-medium text-emerald-200">
+                            <i class="fa-solid fa-user-gear text-[10px] text-emerald-400"></i>
+                            <span>${escapeHTML(name)}</span>
+                            ${canRemove ? `<button type="button" onclick="adminRemoveCrafter('${order.id}', '${encodeURIComponent(name)}')" class="text-gray-400 hover:text-red-400 transition-colors leading-none" title="${isAdmin && !isSelf ? 'Eltávolítás a craftból (Admin)' : 'Kilépés a craftolásból'}">&times;</button>` : ''}
+                        </span>
+                    `;
+                    }).join('');
+
+                    const joinBtn = `
+                        <button type="button" onclick="joinCraftWithSessionUser('${order.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/35 text-[11px] font-semibold transition-all">
+                            <i class="fa-solid fa-hammer text-[10px]"></i>
+                            <span>${crafters.length > 0 ? '+ Besegítek' : 'Craftolom'}</span>
+                        </button>
+                    `;
+
+                    craftRowHTML = `
+                        <div class="mt-2 pt-2 border-t border-cartel-border/70 flex flex-wrap items-center gap-1.5">
+                            ${crafterChips}
+                            ${joinBtn}
+                        </div>
+                    `;
+                }
+            } else if (crafters.length > 0) {
+                craftRowHTML = `
+                    <div class="mt-2 pt-2 border-t border-cartel-border/70 flex flex-wrap items-center gap-1.5">
+                        ${crafters.map(name => `
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-cartel-card border border-cartel-border text-[11px] text-gray-300">
+                                <i class="fa-solid fa-check text-[9px] text-emerald-400"></i>
+                                <span>${escapeHTML(name)}</span>
+                                ${isAdmin ? `<button type="button" onclick="adminRemoveCrafter('${order.id}', '${encodeURIComponent(name)}')" class="text-gray-400 hover:text-red-400 transition-colors leading-none ml-0.5" title="Eltávolítás a craftból (Admin)">&times;</button>` : ''}
+                            </span>
+                        `).join('')}
+                    </div>
+                `;
+            }
+
+            return `
+                <div class="p-2.5 rounded-xl bg-[#0b100d]/90 border border-cartel-border/80 text-left">
+                    ${statusBadge}
+                    ${craftRowHTML}
+                </div>
+            `;
+        }
+
+        function renderOrders() {
+            const tbody = document.getElementById('orders-table-body');
+            const emptyState = document.getElementById('empty-state');
+            const searchQuery = document.getElementById('search-input').value.toLowerCase().trim();
+
+            const filtered = orders.filter(order => {
+                const matchesStatus = order.status === currentFilter;
+                const itemsText = order.items.map(i => i.name).join(' ').toLowerCase();
+                const craftersText = (order.crafters || []).join(' ').toLowerCase();
+                const matchesSearch = !searchQuery || 
+                    order.id.toLowerCase().includes(searchQuery) ||
+                    order.customer.toLowerCase().includes(searchQuery) ||
+                    itemsText.includes(searchQuery) ||
+                    craftersText.includes(searchQuery);
+
+                return matchesStatus && matchesSearch;
+            });
+
+            tbody.innerHTML = '';
+
+            if (filtered.length === 0) {
+                emptyState.classList.remove('hidden');
+                return;
+            } else {
+                emptyState.classList.add('hidden');
+            }
+
+            filtered.forEach(order => {
+                const total = order.items.reduce((sum, item) => sum + (item.qty * item.price), 0);
+                
+                // Tételek modern badge/sor elrendezésben (duplikált összeg nélkül)
+                const itemsHTML = order.items.map(item => `
+                    <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0b100d] border border-cartel-border/90 text-xs">
+                        <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 font-mono font-bold">${item.qty}x</span>
+                        <span class="font-medium text-gray-100">${escapeHTML(item.name)}</span>
+                        <span class="text-gray-500 text-[11px] font-mono">(${formatMoney(item.price)}/db)</span>
+                    </div>
+                `).join('');
+
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-cartel-cardHover/60 transition-colors group';
+                tr.innerHTML = `
+                    <td class="py-4 px-5 align-middle whitespace-nowrap">
+                        <div class="inline-flex items-center gap-2">
+                            <span class="w-1.5 h-1.5 rounded-full ${order.status === 'Kész' ? 'bg-emerald-400' : 'bg-amber-400'}"></span>
+                            <span class="font-mono font-bold text-emerald-400 text-sm tracking-wide">${escapeHTML(order.id)}</span>
+                        </div>
+                        <div class="text-[11px] text-gray-500 mt-0.5 pl-3.5">${escapeHTML(order.date)}</div>
+                    </td>
+                    <td class="py-4 px-5 align-middle">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 font-display font-bold text-sm shrink-0">
+                                ${escapeHTML(order.customer.charAt(0).toUpperCase())}
+                            </div>
+                            <span class="font-semibold text-white text-sm sm:text-base">${escapeHTML(order.customer)}</span>
+                        </div>
+                    </td>
+                    <td class="py-4 px-5 align-middle">
+                        <div class="flex flex-wrap gap-1.5">${itemsHTML}</div>
+                    </td>
+                    <td class="py-4 px-5 align-middle text-right whitespace-nowrap">
+                        <span class="font-display text-xl font-bold text-emerald-400 tracking-wide">${formatMoney(total)}</span>
+                    </td>
+                    <td class="py-4 px-5 align-middle">
+                        ${getStatusBadgeHTML(order)}
+                    </td>
+                    <td class="py-4 px-5 text-right align-middle whitespace-nowrap">
+                        <div class="inline-flex flex-col sm:flex-row items-end sm:items-center justify-end gap-2">
+                            ${order.status === 'Készítésre vár' ? (
+                                order.craftedByUser
+                                    ? `<span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold" title="Lecraftolta: ${escapeHTML(order.craftedByUser)}">
+                                           <i class="fa-solid fa-check text-[10px]"></i>
+                                           <span>Lecraftolva (${escapeHTML(order.craftedByUser)})</span>
+                                       </span>${(isAdmin || order.craftedByUser.toLowerCase() === (activeSessionUser.name || '').trim().toLowerCase()) ? `<button type="button" onclick="toggleCraftedSignal('${order.id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cartel-bg hover:bg-amber-500/15 text-gray-200 hover:text-amber-300 border border-cartel-border text-xs font-semibold transition-all" title="${isAdmin ? 'Lecraftolva jelzés visszavonása (Admin)' : 'Saját lecraftolva jelzés visszavonása'}">Visszavonás</button>` : ''}`
+                                    : `<button type="button" onclick="toggleCraftedSignal('${order.id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cartel-bg hover:bg-emerald-500/15 text-gray-200 hover:text-emerald-300 border border-cartel-border hover:border-emerald-500/40 text-xs font-semibold transition-all" title="Jelezd a többieknek, hogy lecraftoltad">
+                                           <i class="fa-solid fa-check-double text-[10px] text-emerald-400"></i>
+                                           <span>Lecraftolva</span>
+                                       </button>`
+                            ) : ''}
+                            ${isAdmin ? (() => {
+                                const isWaiting = order.status === 'Készítésre vár';
+                                const toggleStatusBtn = isWaiting
+                                    ? `<button onclick="toggleOrderStatus('${order.id}')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs transition-all shadow-md shadow-emerald-500/20" title="Késznek jelölés">
+                                           <i class="fa-solid fa-check"></i>
+                                           <span>Kész</span>
+                                       </button>`
+                                    : `<button onclick="toggleOrderStatus('${order.id}')" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-cartel-bg hover:bg-amber-500/20 text-gray-400 hover:text-amber-300 border border-cartel-border text-xs font-medium transition-all" title="Visszaállítás: Készítésre vár">
+                                           <i class="fa-solid fa-rotate-left"></i>
+                                       </button>`;
+
+                                return `
+                                    <div class="inline-flex items-center justify-end gap-1.5 pl-1 border-l border-cartel-border/60">
+                                        ${toggleStatusBtn}
+                                        <button onclick="openEditOrderModal('${order.id}')" class="p-2 rounded-lg bg-cartel-bg hover:bg-emerald-500/20 text-gray-300 hover:text-emerald-400 border border-cartel-border transition-colors" title="Szerkesztés">
+                                            <i class="fa-solid fa-pen text-xs"></i>
+                                        </button>
+                                        <button onclick="promptDeleteOrder('${order.id}')" class="p-2 rounded-lg bg-cartel-bg hover:bg-red-500/20 text-gray-300 hover:text-red-400 border border-cartel-border transition-colors" title="Törlés">
+                                            <i class="fa-solid fa-trash text-xs"></i>
+                                        </button>
+                                    </div>
+                                `;
+                            })() : ''}
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // --- CRAFTOLÁSBA CSATLAKOZÁS / KILÉPÉS / ADMIN ELTÁVOLÍTÁS ---
+        function joinCraftWithSessionUser(orderId) {
+            const crafterName = (activeSessionUser.name || '').trim();
+            if (!crafterName) {
+                openSessionGate();
+                showToast('Először regisztrálj névvel és jelszóval!', 'error');
+                return;
+            }
+
+            const order = orders.find(o => o.id === orderId);
+            if (!order || order.status !== 'Készítésre vár') return;
+
+            if (order.craftedByUser) {
+                showToast('Ez a rendelés már le van craftolva, nem lehet csatlakozni!', 'error');
+                return;
+            }
+
+            if (!Array.isArray(order.crafters)) {
+                order.crafters = [];
+            }
+
+            const alreadyJoined = order.crafters.some(n => n.toLowerCase() === crafterName.toLowerCase());
+            if (alreadyJoined) {
+                showToast(`${crafterName} már csatlakozott ehhez a craftoláshoz!`, 'info');
+                return;
+            }
+
+            order.crafters.push(crafterName);
+            saveData();
+            renderAll();
+            showToast(`${crafterName} csatlakozott a(z) ${orderId} craftolásához!`, 'success');
+        }
+
+        function adminRemoveCrafter(orderId, encodedCrafterName) {
+            const targetName = decodeURIComponent(encodedCrafterName || '').trim();
+            if (!targetName) return;
+
+            const sessionName = (activeSessionUser.name || '').trim();
+            const isSelf = sessionName && targetName.toLowerCase() === sessionName.toLowerCase();
+
+            if (!isAdmin && !isSelf) {
+                showToast('Másik személyt csak Admin vehet ki a craftolásból!', 'error');
+                return;
+            }
+
+            const order = orders.find(o => o.id === orderId);
+            if (!order || !Array.isArray(order.crafters)) return;
+
+            const exists = order.crafters.some(n => n.toLowerCase() === targetName.toLowerCase());
+            if (!exists) return;
+
+            order.crafters = order.crafters.filter(n => n.toLowerCase() !== targetName.toLowerCase());
+            saveData();
+            renderAll();
+            showToast(
+                isAdmin && !isSelf
+                    ? `Admin eltávolította: ${targetName} (${orderId} craftolásából).`
+                    : `${targetName} kilépett a(z) ${orderId} craftolásából.`,
+                'info'
+            );
+        }
+
+        function toggleCraftedSignal(orderId) {
+            const actorName = (activeSessionUser.name || '').trim();
+            if (!actorName && !isAdmin) {
+                openSessionGate();
+                showToast('Először lépj be a fiókoddal!', 'error');
+                return;
+            }
+
+            const order = orders.find(o => o.id === orderId);
+            if (!order || order.status !== 'Készítésre vár') return;
+
+            if (order.craftedByUser) {
+                const isOwner = actorName && order.craftedByUser.toLowerCase() === actorName.toLowerCase();
+                if (!isAdmin && !isOwner) {
+                    showToast('Csak az vonhatja vissza a lecraftolva jelzést, aki beállította (vagy Admin)!', 'error');
+                    return;
+                }
+                const previousCrafter = order.craftedByUser;
+                order.craftedByUser = '';
+                saveData();
+                renderAll();
+                showToast(
+                    isAdmin && !isOwner
+                        ? `Admin visszavonta a lecraftolva jelzést (${previousCrafter}) – ${orderId} újra nyitott.`
+                        : `${orderId} lecraftolva jelzése visszavonva (újra csatlakozható).`,
+                    'info'
+                );
+            } else {
+                const signallerName = actorName || 'Admin';
+                order.craftedByUser = signallerName;
+                // Lecraftoláskor minden eddigi csatlakozott craftolót eltávolítunk
+                order.crafters = [];
+                saveData();
+                renderAll();
+                showToast(`${signallerName} jelezte: ${orderId} lecraftolva! Csatlakozás lezárva, addig a Kész gombra vár.`, 'success');
+            }
+        }
+
+        // --- RENDELÉS HOZZÁADÁSA / SZERKESZTÉSE ---
+        function buildCustomDropdownOptionsHTML(selectedName = '') {
+            if (catalog.length === 0) {
+                return `<div class="px-3.5 py-3 text-xs text-gray-500 text-center">Az árlista jelenleg üres.</div>`;
+            }
+
+            return catalog.map(item => {
+                const isSelected = item.name === selectedName;
+                const noteBadge = item.note 
+                    ? `<div class="text-[10px] text-amber-400/90 mt-0.5"><i class="fa-solid fa-tag mr-1"></i>${escapeHTML(item.note)}</div>` 
+                    : '';
+
+                return `
+                    <button type="button" onclick="selectCustomDropdownItem(this, '${escapeHTML(item.name)}', ${item.minPrice})" class="w-full text-left px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors border-b border-cartel-border/40 last:border-b-0 ${isSelected ? 'bg-emerald-500/20 text-white' : 'hover:bg-emerald-500/10 text-gray-200'}">
+                        <div>
+                            <div class="font-semibold text-xs flex items-center gap-2">
+                                <span class="w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-emerald-400' : 'bg-emerald-500/40'}"></span>
+                                <span>${escapeHTML(item.name)}</span>
+                            </div>
+                            ${noteBadge}
+                        </div>
+                        <span class="px-2 py-1 rounded-md bg-black/50 border border-emerald-500/30 font-mono text-[11px] font-bold text-emerald-400 shrink-0">
+                            ${formatPriceRange(item)}
+                        </span>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function toggleCustomDropdown(btn) {
+            const dropdown = btn.closest('.custom-item-dropdown');
+            const menu = dropdown.querySelector('.custom-dropdown-menu');
+            const chevron = dropdown.querySelector('.custom-dropdown-chevron');
+            const isHidden = menu.classList.contains('hidden');
+
+            closeAllCustomDropdowns();
+
+            if (isHidden) {
+                menu.classList.remove('hidden');
+                chevron.classList.add('rotate-180');
+            }
+        }
+
+        function selectCustomDropdownItem(optionBtn, itemName, defaultPrice) {
+            const row = optionBtn.closest('.order-item-row');
+            const hiddenInput = row.querySelector('.item-name');
+            const labelSpan = row.querySelector('.custom-dropdown-label');
+            const priceInput = row.querySelector('.item-price');
+
+            hiddenInput.value = itemName;
+            labelSpan.textContent = itemName;
+            labelSpan.classList.remove('text-gray-400');
+            labelSpan.classList.add('text-white', 'font-semibold');
+
+            if (defaultPrice !== null && defaultPrice !== undefined) {
+                priceInput.value = defaultPrice;
+            }
+
+            // Kijelölés frissítése a listában
+            const menu = row.querySelector('.custom-dropdown-menu');
+            menu.innerHTML = buildCustomDropdownOptionsHTML(itemName);
+
+            closeAllCustomDropdowns();
+            calculateOrderFormTotal();
+        }
+
+        function openNewOrderModal() {
+            if (!isAdmin) return;
+            document.getElementById('order-modal-title').textContent = 'Új Rendelés Rögzítése';
+            document.getElementById('edit-order-id').value = '';
+            document.getElementById('order-form').reset();
+            
+            const container = document.getElementById('order-items-container');
+            container.innerHTML = '';
+            addOrderItemRow(); // Egy üres egyedi lenyíló sor alapból
+            calculateOrderFormTotal();
+            
+            openModal('order-form-modal');
+        }
+
+        function openEditOrderModal(orderId) {
+            if (!isAdmin) return;
+            const order = orders.find(o => o.id === orderId);
+            if (!order) return;
+
+            document.getElementById('order-modal-title').textContent = `Rendelés Szerkesztése (${order.id})`;
+            document.getElementById('edit-order-id').value = order.id;
+            document.getElementById('order-customer').value = order.customer;
+
+            const container = document.getElementById('order-items-container');
+            container.innerHTML = '';
+            order.items.forEach(item => {
+                addOrderItemRow(item.name, item.qty, item.price);
+            });
+            calculateOrderFormTotal();
+
+            openModal('order-form-modal');
+        }
+
+        function addOrderItemRow(selectedName = '', qty = 1, price = '') {
+            const container = document.getElementById('order-items-container');
+            const row = document.createElement('div');
+            row.className = 'order-item-row grid grid-cols-12 gap-2 items-center';
+            
+            const hasSelection = Boolean(selectedName);
+            const labelText = hasSelection ? escapeHTML(selectedName) : 'Válassz árut...';
+            const labelClass = hasSelection ? 'text-white font-semibold' : 'text-gray-400';
+
+            row.innerHTML = `
+                <div class="custom-item-dropdown relative col-span-6">
+                    <input type="hidden" class="item-name" value="${escapeHTML(selectedName)}">
+                    <button type="button" onclick="toggleCustomDropdown(this)" class="w-full px-3 py-2 rounded-lg bg-cartel-card hover:bg-cartel-cardHover border border-cartel-border hover:border-emerald-500/50 text-xs flex items-center justify-between gap-2 transition-all focus:outline-none focus:border-emerald-500">
+                        <span class="custom-dropdown-label truncate ${labelClass}">${labelText}</span>
+                        <i class="fa-solid fa-chevron-down custom-dropdown-chevron text-[10px] text-emerald-400 transition-transform duration-200 shrink-0"></i>
+                    </button>
+                    <div class="custom-dropdown-menu hidden absolute left-0 right-0 mt-1.5 z-50 max-h-56 overflow-y-auto rounded-xl bg-[#0b100d] border border-emerald-500/40 shadow-2xl shadow-black/90">
+                        ${buildCustomDropdownOptionsHTML(selectedName)}
+                    </div>
+                </div>
+                <input type="number" required min="1" placeholder="Db" value="${qty}" oninput="calculateOrderFormTotal()" class="item-qty col-span-2 px-2.5 py-2 rounded-lg bg-cartel-card border border-cartel-border text-xs text-white text-center focus:outline-none focus:border-emerald-500">
+                <input type="number" required min="0" placeholder="Egységár" value="${price}" oninput="calculateOrderFormTotal()" class="item-price col-span-3 px-2.5 py-2 rounded-lg bg-cartel-card border border-cartel-border text-xs text-white focus:outline-none focus:border-emerald-500">
+                <button type="button" onclick="removeOrderItemRow(this)" class="col-span-1 py-2 text-gray-500 hover:text-red-400 transition-colors text-center" title="Sor törlése">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            `;
+            container.appendChild(row);
+            calculateOrderFormTotal();
+        }
+
+        function removeOrderItemRow(btn) {
+            const container = document.getElementById('order-items-container');
+            if (container.children.length > 1) {
+                btn.closest('.order-item-row').remove();
+                calculateOrderFormTotal();
+            } else {
+                showToast('Legalább egy tételnek szerepelnie kell a rendelésben.', 'error');
+            }
+        }
+
+        function calculateOrderFormTotal() {
+            let total = 0;
+            document.querySelectorAll('.order-item-row').forEach(row => {
+                const qty = parseFloat(row.querySelector('.item-qty').value) || 0;
+                const price = parseFloat(row.querySelector('.item-price').value) || 0;
+                total += qty * price;
+            });
+            document.getElementById('order-form-total').textContent = formatMoney(total);
+        }
+
+        function saveOrder(e) {
+            e.preventDefault();
+            if (!isAdmin) return;
+
+            const editId = document.getElementById('edit-order-id').value;
+            const customer = document.getElementById('order-customer').value.trim();
+
+            const items = [];
+            document.querySelectorAll('.order-item-row').forEach(row => {
+                const name = row.querySelector('.item-name').value.trim();
+                const qty = parseInt(row.querySelector('.item-qty').value, 10) || 1;
+                const price = parseFloat(row.querySelector('.item-price').value) || 0;
+                if (name) {
+                    items.push({ name, qty, price });
+                }
+            });
+
+            if (items.length === 0) {
+                showToast('Válassz ki legalább egy árut a listából!', 'error');
+                return;
+            }
+
+            if (editId) {
+                // Meglévő módosítása (állapotát megtartja)
+                const index = orders.findIndex(o => o.id === editId);
+                if (index !== -1) {
+                    orders[index] = {
+                        ...orders[index],
+                        customer,
+                        items
+                    };
+                    showToast(`Rendelés (${editId}) frissítve!`, 'success');
+                }
+            } else {
+                // Új azonosító generálása (pl. SDM-103)
+                const maxNum = orders.reduce((max, o) => {
+                    const num = parseInt(o.id.replace('SDM-', ''), 10);
+                    return !isNaN(num) && num > max ? num : max;
+                }, 100);
+                const newId = `SDM-${maxNum + 1}`;
+
+                const now = new Date();
+                const formattedDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+                // Alapból "Készítésre vár" státusszal kerül ki
+                orders.unshift({
+                    id: newId,
+                    date: formattedDate,
+                    customer,
+                    status: 'Készítésre vár',
+                    crafters: [],
+                    craftedByUser: '',
+                    items
+                });
+                showToast(`Rendelés (${newId}) kiírva: Készítésre vár`, 'success');
+            }
+
+            saveData();
+            closeModal('order-form-modal');
+            renderAll();
+        }
+
+        function toggleOrderStatus(orderId) {
+            if (!isAdmin) return;
+            const order = orders.find(o => o.id === orderId);
+            if (order) {
+                order.status = order.status === 'Készítésre vár' ? 'Kész' : 'Készítésre vár';
+                if (order.status === 'Kész') {
+                    order.craftedByUser = '';
+                }
+                saveData();
+                renderAll();
+                if (order.status === 'Kész') {
+                    showToast(`${orderId} megjelölve mint KÉSZ! ✓`, 'success');
+                } else {
+                    showToast(`${orderId} visszaállítva: Készítésre vár`, 'info');
+                }
+            }
+        }
+
+        function promptDeleteOrder(orderId) {
+            if (!isAdmin) return;
+            orderToDeleteId = orderId;
+            document.getElementById('confirm-delete-btn').onclick = () => {
+                orders = orders.filter(o => o.id !== orderToDeleteId);
+                saveData();
+                closeModal('confirm-delete-modal');
+                renderAll();
+                showToast(`Rendelés (${orderToDeleteId}) törölve.`, 'info');
+            };
+            openModal('confirm-delete-modal');
+        }
+
+        // --- ÁRLISTA / KATALÓGUS KEZELÉSE ---
+        function toggleCatalogModal() {
+            resetCatalogForm();
+            renderCatalog();
+            openModal('catalog-modal');
+        }
+
+        function resetCatalogForm() {
+            const form = document.getElementById('add-catalog-form');
+            if (!form) return;
+            form.reset();
+            document.getElementById('edit-cat-id').value = '';
+            document.getElementById('cat-form-title').textContent = 'Új áru felvétele';
+            document.getElementById('cat-submit-btn').textContent = '+ Felvesz';
+            document.getElementById('cancel-cat-edit-btn').classList.add('hidden');
+        }
+
+        function editCatalogItem(id) {
+            if (!isAdmin) return;
+            const item = catalog.find(c => c.id === id);
+            if (!item) return;
+
+            document.getElementById('edit-cat-id').value = item.id;
+            document.getElementById('cat-item-name').value = item.name;
+            document.getElementById('cat-item-min').value = item.minPrice;
+            document.getElementById('cat-item-max').value = item.maxPrice;
+            document.getElementById('cat-item-note').value = item.note || '';
+
+            document.getElementById('cat-form-title').textContent = `Szerkesztés: ${item.name}`;
+            document.getElementById('cat-submit-btn').textContent = 'Mentés';
+            document.getElementById('cancel-cat-edit-btn').classList.remove('hidden');
+            document.getElementById('cat-item-name').focus();
+        }
+
+        function renderCatalog() {
+            const tbody = document.getElementById('catalog-table-body');
+            tbody.innerHTML = '';
+
+            catalog.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-cartel-cardHover/50';
+                const noteHTML = item.note 
+                    ? `<div class="text-xs text-emerald-400/90 mt-0.5 font-medium">(${escapeHTML(item.note)})</div>` 
+                    : '';
+
+                tr.innerHTML = `
+                    <td class="py-3 px-4 font-semibold text-white">
+                        ${escapeHTML(item.name)}
+                        ${noteHTML}
+                    </td>
+                    <td class="py-3 px-4 text-right font-mono font-bold text-emerald-400 whitespace-nowrap">
+                        ${formatPriceRange(item)}
+                    </td>
+                    ${isAdmin ? `
+                        <td class="py-3 px-3 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1">
+                                <button onclick="editCatalogItem('${item.id}')" class="text-gray-400 hover:text-emerald-400 p-1.5 rounded-lg hover:bg-emerald-500/10 transition-colors" title="Áru szerkesztése">
+                                    <i class="fa-solid fa-pen text-xs"></i>
+                                </button>
+                                <button onclick="deleteCatalogItem('${item.id}')" class="text-gray-400 hover:text-red-400 p-1.5 rounded-lg hover:bg-red-500/10 transition-colors" title="Törlés az árlistából">
+                                    <i class="fa-solid fa-trash text-xs"></i>
+                                </button>
+                            </div>
+                        </td>
+                    ` : ''}
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function saveCatalogItem(e) {
+            e.preventDefault();
+            if (!isAdmin) return;
+
+            const editId = document.getElementById('edit-cat-id').value;
+            const name = document.getElementById('cat-item-name').value.trim();
+            const minPrice = parseFloat(document.getElementById('cat-item-min').value) || 0;
+            const maxPrice = parseFloat(document.getElementById('cat-item-max').value) || minPrice;
+            const note = document.getElementById('cat-item-note').value.trim();
+
+            if (!name || minPrice <= 0) return;
+
+            if (editId) {
+                const index = catalog.findIndex(c => c.id === editId);
+                if (index !== -1) {
+                    catalog[index] = {
+                        ...catalog[index],
+                        name,
+                        minPrice,
+                        maxPrice: Math.max(minPrice, maxPrice),
+                        note
+                    };
+                    showToast('Árlista tétel módosítva!', 'success');
+                }
+            } else {
+                catalog.push({
+                    id: 'cat-' + Date.now(),
+                    name,
+                    minPrice,
+                    maxPrice: Math.max(minPrice, maxPrice),
+                    note
+                });
+                showToast('Új áru hozzáadva az árlistához!', 'success');
+            }
+
+            saveData();
+            resetCatalogForm();
+            renderCatalog();
+        }
+
+        function deleteCatalogItem(id) {
+            if (!isAdmin) return;
+            if (document.getElementById('edit-cat-id').value === id) {
+                resetCatalogForm();
+            }
+            catalog = catalog.filter(c => c.id !== id);
+            saveData();
+            renderCatalog();
+            showToast('Áru eltávolítva az árlistából.', 'info');
+        }
+
+        // --- ADMIN MÓD KEZELÉSE ---
+        function handleAdminButtonClick() {
+            if (isAdmin) {
+                // Kilépés admin módból
+                isAdmin = false;
+                updateUIForMode();
+                renderAll();
+                showToast('Kiléptél az Admin módból. Publikus nézet aktív.', 'info');
+            } else {
+                // Belépési ablak megnyitása
+                document.getElementById('admin-pin-input').value = '';
+                openModal('admin-login-modal');
+                setTimeout(() => document.getElementById('admin-pin-input').focus(), 100);
+            }
+        }
+
+        function submitAdminLogin(e) {
+            e.preventDefault();
+            const enteredPin = document.getElementById('admin-pin-input').value.trim();
+            const correctPin = localStorage.getItem(STORAGE_KEYS.PIN) || '1312';
+
+            if (enteredPin === correctPin) {
+                isAdmin = true;
+                closeModal('admin-login-modal');
+                updateUIForMode();
+                renderAll();
+                showToast('Sikeres azonosítás! Admin mód feloldva.', 'success');
+            } else {
+                showToast('Hibás Admin PIN-kód! Hozzáférés megtagadva.', 'error');
+                document.getElementById('admin-pin-input').value = '';
+                document.getElementById('admin-pin-input').focus();
+            }
+        }
+
+        function updateUIForMode() {
+            const btn = document.getElementById('admin-toggle-btn');
+            const btnIcon = document.getElementById('admin-btn-icon');
+            const btnText = document.getElementById('admin-btn-text');
+            
+            const dot = document.getElementById('mode-indicator-dot');
+            const modeTitle = document.getElementById('mode-title');
+            const modeDesc = document.getElementById('mode-desc');
+            const adminToolbar = document.getElementById('admin-toolbar');
+
+            // Árlista admin elemei
+            const addCatalogForm = document.getElementById('add-catalog-form');
+            const catalogAdminCol = document.getElementById('catalog-admin-col');
+
+            if (isAdmin) {
+                btn.className = 'flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-sm font-bold transition-all shadow-lg shadow-emerald-500/20';
+                btnIcon.className = 'fa-solid fa-unlock';
+                btnText.textContent = 'Admin Kilépés';
+
+                dot.className = 'w-3 h-3 rounded-full bg-emerald-500 shrink-0 animate-pulse';
+                modeTitle.textContent = 'Adminisztrátori Mód Aktív (Sombras Vezetőség)';
+                modeTitle.className = 'text-sm font-bold text-emerald-400';
+                modeDesc.textContent = 'Teljes jogosultság: új rendeléseket vehetsz fel, készre jelentheted őket, visszavonhatod a lecraftolást, kivehetsz craftolókat, és szerkesztheted az árlistát.';
+                
+                adminToolbar.classList.remove('hidden');
+                addCatalogForm.classList.remove('hidden');
+                catalogAdminCol.classList.remove('hidden');
+                updateRegisteredUsersBadge();
+            } else {
+                btn.className = 'flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-sm font-semibold transition-all glow-green';
+                btnIcon.className = 'fa-solid fa-lock';
+                btnText.textContent = 'Admin Belépés';
+
+                dot.className = 'w-3 h-3 rounded-full bg-amber-500 shrink-0';
+                modeTitle.textContent = 'Publikus Nézet (Csak olvasás)';
+                modeTitle.className = 'text-sm font-semibold text-white';
+                modeDesc.textContent = 'Itt nyomon követheted a leadott feketepiaci rendelések állapotát. Új rendelést csak a frakció vezetősége rögzíthet.';
+
+                adminToolbar.classList.add('hidden');
+                addCatalogForm.classList.add('hidden');
+                catalogAdminCol.classList.add('hidden');
+            }
+        }
+
+        // --- BEÁLLÍTÁSOK, PIN MÓDOSÍTÁS, EXPORT/IMPORT ---
+        function openSettingsModal() {
+            if (!isAdmin) return;
+            document.getElementById('new-pin-input').value = '';
+            openModal('settings-modal');
+        }
+
+        function changeAdminPin(e) {
+            e.preventDefault();
+            if (!isAdmin) return;
+            const newPin = document.getElementById('new-pin-input').value.trim();
+            if (newPin.length < 4) {
+                showToast('A PIN-kódnak legalább 4 karakterből kell állnia!', 'error');
+                return;
+            }
+            localStorage.setItem(STORAGE_KEYS.PIN, newPin);
+            document.getElementById('new-pin-input').value = '';
+            showToast('Az Admin PIN-kód sikeresen megváltoztatva!', 'success');
+        }
+
+        function exportData() {
+            const backup = {
+                faction: 'Sombras Da Morte',
+                exportedAt: new Date().toISOString(),
+                orders,
+                catalog
+            };
+            const jsonString = JSON.stringify(backup, null, 2);
+            const blob = new Blob([jsonString], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const downloadAnchor = document.createElement('a');
+            downloadAnchor.href = url;
+            downloadAnchor.download = `sombras_da_morte_mentes_${new Date().toISOString().slice(0,10)}.json`;
+            document.body.appendChild(downloadAnchor);
+            downloadAnchor.click();
+            downloadAnchor.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast('Biztonsági mentés (JSON) letöltve!', 'success');
+        }
+
+        function clearCompletedOrders() {
+            if (!isAdmin) return;
+            const doneCount = orders.filter(o => o.status === 'Kész').length;
+            if (doneCount === 0) {
+                showToast('Nincs törölhető kész rendelés.', 'info');
+                return;
+            }
+            closeModal('settings-modal');
+            document.getElementById('confirm-delete-btn').onclick = () => {
+                orders = orders.filter(o => o.status !== 'Kész');
+                saveData();
+                closeModal('confirm-delete-modal');
+                renderAll();
+                showToast(`${doneCount} db kész rendelés törölve!`, 'success');
+            };
+            openModal('confirm-delete-modal');
+        }
+
+        function importData(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const parsed = JSON.parse(e.target.result);
+                    if (Array.isArray(parsed.orders)) {
+                        orders = parsed.orders;
+                        if (Array.isArray(parsed.catalog)) {
+                            catalog = parsed.catalog;
+                        }
+                        saveData();
+                        renderAll();
+                        closeModal('settings-modal');
+                        showToast('Adatok sikeresen visszatöltve a fájlból!', 'success');
+                    } else {
+                        showToast('Érvénytelen mentési fájl formátum!', 'error');
+                    }
+                } catch (err) {
+                    showToast('Hiba a fájl beolvasásakor!', 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        // --- SEGÉDFÜGGVÉNYEK (MODÁLOK, TOAST, XSS VÉDELEM) ---
+        function openModal(id) {
+            const el = document.getElementById(id);
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+        }
+
+        function closeModal(id) {
+            const el = document.getElementById(id);
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+        }
+
+        function escapeHTML(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            let borderClass = 'border-emerald-500/40';
+            let iconHTML = '<i class="fa-solid fa-circle-info text-emerald-400"></i>';
+            
+            if (type === 'success') {
+                borderClass = 'border-emerald-500';
+                iconHTML = '<i class="fa-solid fa-circle-check text-emerald-400"></i>';
+            } else if (type === 'error') {
+                borderClass = 'border-red-500';
+                iconHTML = '<i class="fa-solid fa-circle-exclamation text-red-400"></i>';
+            }
+
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl bg-[#0f1511] border ${borderClass} text-gray-100 text-xs font-medium shadow-2xl transition-all duration-300 transform translate-y-2 opacity-0`;
+            toast.innerHTML = `${iconHTML}<span>${escapeHTML(message)}</span>`;
+            
+            container.appendChild(toast);
+
+            // Animáció be
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            // Eltüntetés 3.5 másodperc után
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+    </script>
+</body>
+</html><script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-netlify-site-id="aaf826c4-37cd-44cb-836d-53377940e900" data-app-host="app.netlify.com" data-account-tier="free"></script>
